@@ -20,6 +20,7 @@ import type {
 import { NotificacoesService } from '../notificacoes/notificacoes.service';
 import type { Tx } from '../prisma/prisma.service';
 import { type ConfiguracaoParaOMotor } from './configuracao-sdr.service';
+import type { CategoriaDePassagem } from './categoria-passagem';
 import type { CriterioDoMotor } from './qualificacao';
 import {
   QualificacaoSdrService,
@@ -53,6 +54,8 @@ export interface DadosDoEfeito {
   respostaEnviada?: boolean;
   /** Quem aprovou (modo sugestão) ou nulo (a IA agiu sozinha). */
   aprovadoPor?: { id: string; nome: string } | null;
+  /** Categoria da passagem (BI); sem ela, deduzida do motivo. */
+  categoria?: CategoriaDePassagem;
 }
 
 @Injectable()
@@ -205,6 +208,7 @@ export class EfeitosSdrService {
       temperatura: dados.temperatura,
       modo: estado.modo,
       usuarioId: dados.aprovadoPor?.id ?? contextoAtual().usuario?.id ?? null,
+      categoria: dados.categoria,
     });
     await this.eventos.publicar(tx, EVENTOS_DO_SDR.PASSOU_PARA_HUMANO, {
       conversaId: conversa.id,

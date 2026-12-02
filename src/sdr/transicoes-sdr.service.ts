@@ -67,6 +67,7 @@ const ACAO_DA_AUDITORIA: Readonly<Record<TipoDecisaoSdr, string>> = {
   DEVOLVIDA: 'sdr.devolvida',
   BLOQUEIO: 'sdr.bloqueio',
   FALHA: 'sdr.falha',
+  FOLLOW_UP: 'sdr.follow-up',
 };
 
 export const MOTIVO_DO_AVISO = {
@@ -80,6 +81,7 @@ export const MOTIVO_DO_AVISO = {
   DEVOLVIDA: 'devolvida',
   ENCERRADA: 'encerrada',
   SUGESTAO_RESOLVIDA: 'sugestao_resolvida',
+  FOLLOW_UP: 'follow_up',
 } as const;
 
 @Injectable()

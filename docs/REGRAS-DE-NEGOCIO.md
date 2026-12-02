@@ -2666,10 +2666,14 @@ cliente e a mesma chamada do assistente (R25). Nos testes e no ambiente dos agen
   canal e sem gravar nada no contato (não há contato, conversa nem mensagem): a tela manda a conversa até aqui e
   os valores descobertos, e recebe resposta, critérios (aceitos ou recusados, com o motivo), nota, temperatura,
   a ação conferida (e por que a pedida foi trocada) e os tokens. Os tokens entram no registro (marcados como
-  simulador) e no orçamento.
+  simulador) e no orçamento. Com `followUp: { tentativa, configuracaoFollowUp? }` simula um follow-up (R31.26):
+  a conversa termina numa mensagem da IA, a configuração da tela (opcional, as partes ausentes vêm da salva; `ativo`
+  não importa) é validada como no salvar, `IA` chama o Claude com o mesmo pedido do follow-up e `TEXTO` devolve o texto
+  com as variáveis do contato de exemplo ("Maria Silva") e zero tokens; a resposta traz `followUp: { tentativa,
+  total, modo }` (nulo num turno comum).
 - **R31.21** **Auditoria e linha do tempo.** **Toda decisão** da IA é auditada (`sdr.turno`, `sdr.assumiu`,
   `sdr.lead-qualificado`, `sdr.lead-desqualificado`, `sdr.passou-humano`, `sdr.humano-assumiu`, `sdr.devolvida`,
-  `sdr.bloqueio`, `sdr.falha`, ator `IA`) e fica no registro de decisões com o **motivo** (título curto, motivo,
+  `sdr.bloqueio`, `sdr.falha`, `sdr.follow-up` (R31.26), ator `IA`) e fica no registro de decisões com o **motivo** (título curto, motivo,
   resumo, resposta, critérios com o que foi aceito, nota, temperatura, modelo, versão da base, tokens). A
   conversa mostra essa linha do tempo; o Admin lê o registro todo em `GET /sdr/decisoes`.
 
@@ -2688,10 +2692,12 @@ cliente e a mesma chamada do assistente (R25). Nos testes e no ambiente dos agen
   qualificadas, desqualificadas, passadas para a equipe, primeira resposta da IA (média e mediana, só no modo
   automático), qualificadas que viraram negócio ganho, **conversão para o Comercial** (ganhos sobre
   qualificadas do período; sem qualificadas, sem valor), IA atendendo agora e **custo em tokens** (total e por
-  conversa em que a IA agiu; o simulador não conta). Tabelas: `porCanal`, `porDia` e `passagensPorMotivo`
-  (pedido do lead, assunto sensível, baixa confiança, reclamação, sem avanço, limite da conversa, orçamento,
-  janela de 24 h, opt-out, canal ou IA indisponível, fluxo, falha da IA, outro; a categoria é gravada na
-  decisão). Qualificadas, desqualificadas e passadas contam pelo dia da decisão; atendidas, pelo início da
+  conversa em que a IA agiu; o simulador não conta), **follow-ups enviados** (`followUpsEnviados`: decisões
+  `FOLLOW_UP` com envio, no período) e **responderam ao follow-up** (`responderamAoFollowUp`: conversas em que o
+  lead escreveu depois de um follow-up enviado no período) (R31.26). Tabelas: `porCanal`, `porDia` e
+  `passagensPorMotivo` (pedido do lead, assunto sensível, baixa confiança, reclamação, sem avanço, limite da
+  conversa, orçamento, janela de 24 h, opt-out, canal ou IA indisponível, fluxo, falha da IA, sem resposta ao
+  follow-up (`sem_resposta`), outro; a categoria é gravada na decisão). Qualificadas, desqualificadas e passadas contam pelo dia da decisão; atendidas, pelo início da
   atuação da IA; tokens, pelo dia de cada turno. **Quem vê:** a visibilidade das conversas (R12), como o
   painel Atendimento — Admin e C-level tudo, líder e membro de Comercial e CS o que veem nas conversas,
   **Marketing não vê** (403); o **custo em tokens** (cartões e colunas) só aparece para Admin e C-level.
@@ -2699,12 +2705,93 @@ cliente e a mesma chamada do assistente (R25). Nos testes e no ambiente dos agen
   atendeu ou atende, em qualquer situação; `false` = nunca atendeu), `sdrModo` (`AUTOMATICO`, `SUGESTAO`) e
   `sdrSituacao` (`ATIVA`, `HUMANO`, `PASSADA_HUMANO`, `QUALIFICADA`, `DESQUALIFICADA`, `ENCERRADA`; lista
   separada por vírgula), sempre dentro do que a pessoa vê (R12); o total da página respeita o filtro.
+- **R31.26** **Follow-up** (fatia G4, pedido do usuário em 02/12/2026; ajuda `docs/ajuda/sdr-follow-up.md`). Quando
+  o lead para de responder, a IA retoma a conversa sozinha, na sequência que o Admin configurou. **Desligado por
+  padrão** (manda mensagem a lead real) e **só no modo `AUTOMATICO`** com o SDR `ATIVA`: no modo sugestão, quem cuida
+  da conversa decide.
+  - **Configuração** (`PUT /sdr/configuracao`, campo `followUp`; só o Admin, auditada antes/depois como a R31.15).
+    Cada parte enviada (`ativo`, `tentativas`, `horario`, `aoTerminar`) substitui a atual. **Tentativas** (1 a 5, em
+    ordem): `esperaMinutos` de 5 a 43 200 (30 dias) — a 1ª conta da **última mensagem da IA** sem resposta do lead,
+    cada seguinte conta da anterior — e o `modo`: `IA` (o Claude escreve seguindo a `instrucao`, de 3 a 600
+    caracteres, com o histórico, a persona e a base de conhecimento) ou `TEXTO` (texto fixo de 2 a 1000 caracteres
+    com as variáveis das respostas rápidas; `usuario.nome` e `usuario.primeiroNome` são a assistente; não gasta
+    tokens). **Horário** (`horario.tipo`): `QUALQUER`, `CANAL` (o horário de atendimento do canal; sem horário =
+    qualquer hora) ou `PROPRIO` (a `janela`, no formato do horário do canal); fora dele, a tentativa espera a próxima
+    abertura. **Ao terminar** (`aoTerminar`): depois de `esperaMinutos` (5 a 43 200) sem resposta à última
+    tentativa, a `acao` — `MANTER` (deixar com a IA), `ENCERRAR` (padrão: resolve a conversa como sistema, **sem**
+    pesquisa de satisfação, com o aviso "Conversa resolvida pela IA: o lead não respondeu ao follow-up.", o
+    evento `conversa.resolvida` e a auditoria de ator `IA`; o SDR fica `ENCERRADA` e, se o lead escrever de novo, a
+    conversa é nova e a IA assume pela R31.1), `PASSAR_EQUIPE` (passa com o resumo, **sem** mensagem ao lead,
+    categoria `sem_resposta`) ou `DESQUALIFICAR` (motivo "O lead não respondeu ao follow-up.", evento
+    `sdr.lead_desqualificado`). O "ao terminar" não manda mensagem e não espera horário. Erros de validação: **422**
+    com `detalhes.campos` (`followUp.tentativas`, `followUp.tentativas.N.esperaMinutos|modo|instrucao|texto`,
+    `followUp.horario`, `followUp.aoTerminar.esperaMinutos|acao`); variável desconhecida também é 422.
+  - **Template do WhatsApp oficial** (`PUT /sdr/canais/:canalId`, campo `templateFollowUp`, `null` remove):
+    `{ nome, idioma, variaveis?: { corpo: string[] } }`, com as mesmas `{{…}}` nas variáveis do corpo. Só em canal
+    `WHATSAPP_OFICIAL` (senão 422); ao salvar, o template precisa existir **aprovado** no canal, sem mídia nem
+    variáveis no cabeçalho e nos botões, com um valor por variável do corpo (senão 422). `GET /sdr/canais` devolve o
+    template de cada canal oficial (nulo nos outros).
+  - **Agendamento.** Toda mensagem que a IA **envia** no automático deixando a conversa `ATIVA` (resposta comum —
+    inclusive a que responde ao lead depois de "Devolver" —, o turno de apresentação do fluxo e o próprio follow-up)
+    recomeça a sequência: `follow_up_enviados = 0` e `follow_up_proximo_em` = agora + a espera da 1ª tentativa,
+    ajustada ao horário (caindo fora dele, vai para a próxima abertura com uma variação de 0 a 10 minutos, para os
+    envios da abertura não saírem todos juntos). Desligado, nada é agendado. **Toda mudança de situação** (pessoa
+    assumiu, passada, qualificada, desqualificada, encerrada, devolvida, chamada pelo fluxo) zera o agendamento — um
+    gatilho no banco garante, então "Devolver" nunca dispara um follow-up vencido. "Devolver" sozinho **não agenda
+    nada**: com o lead calado, a sequência só recomeça quando a IA enviar a próxima mensagem. **Mudar a configuração
+    do follow-up vale para o que já está marcado:** ao salvar, todo agendamento em aberto vence na hora e a execução
+    recalcula o vencimento pela configuração atual (base: a última mensagem da IA, ou a última tentativa não enviada,
+    mais a espera da próxima tentativa com o horário, ou a do "ao terminar"); se ainda não venceu, só reagenda.
+  - **Varredura** (`sdr.follow_up.varredura`, todo minuto): reivindica, num `UPDATE … RETURNING` atômico com
+    `FOR UPDATE SKIP LOCKED`, até 50 estados `ATIVA` no automático com o vencimento no passado, zera o vencimento e
+    enfileira o `sdr.turno` com `followUp: { tentativa, reivindicadoEm, situacaoDesde }` na mesma transação. Duas
+    varreduras nunca pegam a mesma conversa. Na fila, o turno do lead tem **prioridade maior** que o follow-up: quem
+    acabou de escrever não espera os follow-ups que venceram juntos.
+  - **Execução** (com a trava da conversa, relendo o estado; trava ocupada = volta ao agendamento em 30 s). Não faz
+    nada se: o estado não está `ATIVA` no automático; a situação mudou desde a reivindicação (`situacao_desde`
+    diferente: um job antigo não vale depois de "Devolver"); algo reagendou depois da reivindicação; `enviados + 1`
+    não é a tentativa; o follow-up foi desligado; há mensagem do lead depois de `processadoAte` ou depois da última
+    da IA; uma pessoa da equipe escreveu depois da última mensagem da IA; há fluxo de chatbot em andamento; outra
+    mensagem da IA saiu depois da reivindicação. Em **todo** caminho de saída do job (inclusive a falha passageira
+    que o refaz), se há mensagem do lead ainda não atendida, o turno comum é enfileirado. **Vencimento pela
+    configuração atual** ainda no futuro: reagenda e sai. **Fora do horário**, reagenda para a próxima abertura (com
+    a variação de 0 a 10 minutos). **Tentativa além do total** (a última
+    ficou sem resposta, ou o Admin reduziu a lista): o "ao terminar". **Bloqueios** (os do turno, sem a mensagem de
+    passagem: o lead sumiu): janela de 24 h fechada no WhatsApp oficial com `templateFollowUp` → envia o template
+    como `IA`, sem chamar o Claude, e ele conta como a **última** tentativa; janela fechada sem template (ou no
+    Instagram e no Messenger), orçamento, limite de tokens ou de mensagens → não envia, registra `BLOQUEIO`
+    "Follow-up não enviado: …" e aplica o "ao terminar" na hora; opt-out, canal desativado, SDR desligado no canal e
+    IA sem chave → passa para a equipe sem mensagem, como no turno. **`TEXTO`**: envia o texto com as variáveis
+    (texto vazio depois das variáveis não sai). **`IA`**: o estado do turno (bloco de sistema fora do cache) ganha
+    "FOLLOW-UP n de N: o lead não responde desde <data e hora>; instrução do Admin: <instrução>. Escreva só a
+    mensagem de retomada…"; o histórico mantém o que a IA disse por último e a última mensagem do usuário é a
+    sintética `[o lead não respondeu à última mensagem]`; a API **ignora os critérios** devolvidos. Resposta
+    **vazia**, **outra ação** que não `continuar` (o texto foi escrito para passar à equipe ou desqualificar) ou
+    **vazamento** (R31.9, que aqui também confere a instrução da tentativa e a frase fixa do pedido de follow-up):
+    a tentativa **não sai** — decisão `BLOQUEIO` "Follow-up n não enviado: <motivo>" com os tokens, a tentativa conta
+    como usada e a próxima é agendada (ou o "ao terminar", se era a última). Falha da IA segue a R31.11 (refaz;
+    esgotada, passa para a equipe **sem** a mensagem de passagem).
+  - **Depois do envio:** decisão `FOLLOW_UP` ("Follow-up n de N enviado", ou "… enviado como template"), auditoria
+    `sdr.follow-up` (ator `IA`) com os tokens; `mensagensIa + 1` (conta no limite da conversa, **não** em
+    `mensagensSemAvanco`); `follow_up_enviados = n`; o próximo vencimento (a próxima tentativa com horário, ou, depois
+    da última, o "ao terminar" sem horário); aviso `sdr.atualizado` (motivo `follow_up`). Se o lead (ou uma pessoa)
+    escreveu enquanto a IA escrevia, a retomada é **descartada** como no turno (R31.2), com os tokens contados, e o
+    turno comum responde. Na transação do envio a API confere de novo o que valia antes da chamada: o follow-up
+    ligado, o horário (fechou → descarta e reagenda para a próxima abertura), o opt-out e a janela do canal (ou,
+    no template, a marcação "não contatar por WhatsApp" e o opt-out de marketing): se mudou, descarta e a varredura
+    reavalia na hora (template, "ao terminar" ou passagem sem mensagem, pela regra). "Ao terminar" aplicado: decisão `FOLLOW_UP` "Sem resposta depois de N follow-ups: <desfecho>"
+    (ou a decisão do efeito: passagem ou desqualificação).
+  - **Estado na conversa** (`GET /sdr/conversas/:id`): `followUp: { enviados, total, proximoEm, proximaAcao:
+    'TENTATIVA' | 'AO_TERMINAR', aoTerminar }` quando há algo agendado (IA atendendo no automático, follow-up
+    ligado); senão `null`. A linha do tempo mostra o tipo `FOLLOW_UP`.
+  - **LGPD (R4.6):** nada novo do lead além das mensagens e decisões; anonimizar apaga a `resposta` das decisões
+    `FOLLOW_UP` como as do `TURNO`.
 
 ### Matriz de acesso — SDR com IA
 
 | Recurso | Admin | C-level | Líder | Membro | Marketing |
 | --- | --- | --- | --- | --- | --- |
-| Configurar (geral, canais, base, critérios, orçamento), simulador, uso e registro de decisões (R31.15–R31.21) | ✓ | — | — | — | — |
+| Configurar (geral, canais, base, critérios, orçamento, follow-up e template do follow-up), simulador, uso e registro de decisões (R31.15–R31.21, R31.26) | ✓ | — | — | — | — |
 | Estado do SDR na conversa, linha do tempo, "Assumir" e "Devolver para a IA" (R31.7) | todas | todas | as que vê (R12) | as que vê | — (403) |
 | Aprovar ou descartar a sugestão (R31.3) | todas | todas | as que vê | as que vê | — |
 | Cartão de qualificação do contato e do negócio (R31.14) | ✓ | ✓ | como as telas | como as telas | como as telas |
@@ -2792,6 +2879,51 @@ esquema, a qualificação (tipos, nota, temperatura, ação conferida) e o promp
 313. Janela fechada com orçamento esgotado: a mensagem de passagem não é enviada (R31.10).
 314. Transações simultâneas acima dos 80% notificam o Admin uma vez só (R31.8).
 315. LGPD: a exportação traz o que o SDR guarda; o motivo da IA não fica no título nem na auditoria (R31.9, R4.6).
+
+### Cenários de aceitação (G4, follow-up do SDR)
+
+Continuam a numeração (até o 416); cada um tem teste automatizado ("cenário N" no nome) em
+`test/sdr-follow-up.e2e-spec.ts`; a validação, o cálculo do próximo envio e o pedido ao modelo têm testes de unidade
+em `src/sdr/follow-up.spec.ts`.
+
+417. A resposta da IA agenda o follow-up (estado `followUp` na conversa); desligado ou no modo sugestão, nada é
+     agendado e a varredura não pega (R31.26).
+418. Só o Admin configura o follow-up; validação 422 por campo (espera, modo, instrução, variável desconhecida,
+     tentativas, horário, ação) e auditoria antes/depois (R31.26, R31.15).
+419. A sequência inteira: tentativa pela IA (pedido com "FOLLOW-UP", mensagem sintética e critérios ignorados), texto fixo com variáveis e sem tokens, decisões e auditoria `sdr.follow-up` como `IA`, e
+     o "ao terminar" `MANTER`; o lead volta e a sequência recomeça (R31.26).
+420. Horário próprio e do canal: fora dele a tentativa espera a próxima abertura (com a variação de até 10 minutos);
+     canal sem horário = qualquer hora (R31.26).
+421. O lead responde depois da reivindicação: a tentativa não sai e a sequência recomeça depois da resposta da IA
+     (R31.26).
+422. Assumir, Devolver e uma pessoa que escreve zeram o agendamento; "Devolver" não dispara follow-up vencido (R31.26,
+     R31.7).
+423. "Ao terminar" `ENCERRAR`: conversa resolvida como sistema, sem pesquisa, com o aviso, o evento e a auditoria de
+     ator `IA`; o lead volta e a IA atende a conversa nova (R31.26, R31.1).
+424. "Ao terminar" `PASSAR_EQUIPE` (sem mensagem, categoria `sem_resposta`) e `DESQUALIFICAR` (com o evento) (R31.26).
+425. Janela de 24 h fechada: no WhatsApp oficial vai o template configurado (validado ao salvar: inexistente, não
+     aprovado, com mídia, variáveis, outro tipo de canal) e conta como a última; sem template não envia e aplica o
+     "ao terminar" (R31.26, R31.10).
+426. Opt-out passa para a equipe sem mensagem; orçamento esgotado não envia e aplica o "ao terminar" (R31.26, R31.8).
+427. O lead escreve enquanto a IA escreve o follow-up: a retomada é descartada com os tokens contados e a IA responde
+     ao lead (R31.26, R31.2).
+428. A varredura não duplica: duas ao mesmo tempo reivindicam uma vez; o job repetido e o job de outra tentativa não
+     enviam (R31.26).
+429. Simulador do follow-up pela IA e por texto fixo, com a configuração da tela, tentativa além do total (422) e só
+     o Admin (R31.26, R31.20).
+430. BI: follow-ups enviados, leads que responderam e "Sem resposta ao follow-up" nas passagens; anonimizar apaga o
+     texto dos follow-ups (R31.26, R31.24, R4.6).
+431. Um job de follow-up reivindicado antes de "Devolver" não envia (a situação mudou); nem um agendamento que sobrou
+     depois de uma pessoa escrever ao lead (R31.26).
+432. Falha passageira da IA no follow-up enquanto o lead escreve: o job deixa o turno comum na fila, a IA responde ao
+     lead e o job refeito não envia (R31.26, R31.11).
+433. A IA pede outra ação ou repete a instrução da tentativa (ou a frase fixa do pedido, também no simulador): a
+     tentativa não sai, conta como usada e a próxima segue o calendário (R31.26, R31.9).
+434. Na fila `sdr.turno`, o turno do lead tem prioridade maior e roda antes do follow-up que venceu antes (R31.26).
+435. Mudar as esperas vale para o que já está marcado: ao salvar, a varredura recalcula e só reagenda o que não
+     venceu; o que já passou sai (R31.26).
+436. Enquanto a IA escreve: follow-up desligado ou janela fechada descartam a retomada (tokens contados) e a regra
+     reavalia na hora; o template não sai para contato marcado "não contatar por WhatsApp" (R31.26, R4.6).
 
 ---
 

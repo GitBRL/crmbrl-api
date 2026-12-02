@@ -162,6 +162,7 @@ apagam os dados pessoais dos recebimentos e das entregas daquele contato
 | `administracao.retencao` | agendamento `30 3 * * *` (America/Sao_Paulo) | apaga logs técnicos e recebimentos de webhook com mais de 90 dias, em lotes (R3.6, R8.6) |
 | `atendimento.enviar` | envio da equipe (mensagem `PENDENTE`), na transação da mensagem | chama o adaptador do canal pelo `RegistroCanais`; 3 retentativas com espera crescente (15 s, dobrando) para falha passageira; falha definitiva vira `FALHOU` (R12.10) |
 | `atendimento.sla` | agendamento `* * * * *` | avisa o líder uma vez por prazo de SLA estourado (R12.12) |
+| `sdr.follow_up.varredura` | agendamento `* * * * *` | reivindica (`UPDATE … RETURNING` com `SKIP LOCKED`, até 50) os follow-ups vencidos do SDR e enfileira o `sdr.turno` com `followUp: { tentativa }` na mesma transação (R31.26) |
 | `whatsapp.envio.<numeroId>` | `AdaptadorWhatsapp` (API), um job por mensagem | **consumida pelo gateway**: proteções (R13.6, R13.7) e envio pelo Baileys, uma por vez por número; as tentativas ficam no contrato (`contrato-gateway.ts`), gravadas pela API em cada job |
 | `whatsapp.evento` | gateway (mensagem recebida, status, conexão, digitando) | **consumida pela API** (`EventosWhatsappService`): `receber`, `atualizarStatus`, `whatsapp.conexao` em tempo real |
 | `meta.webhook` | `POST /publico/meta/webhook` assinado | entrega os eventos da Meta ao Atendimento (mensagens, anexos, entregas, leituras) |
@@ -1186,11 +1187,14 @@ Regras: R31 (seção 43 de `REGRAS-DE-NEGOCIO.md`). Fatia G1 (API). Módulo `Sdr
   base, avisos de orçamento por mês), `sdr_canais` (modo por canal), `sdr_artigos` + `sdr_artigos_versoes`,
   `sdr_criterios` (chave única entre os não excluídos), `sdr_conversas` (estado por conversa: situação, modo,
   origem, nota, temperatura, resumo, contadores, tokens, `processado_ate`, `execucao_desde` = trava,
-  `humano_id`, `negocio_id`), `sdr_valores` (valor por critério, com confiança, origem e destino),
+  `humano_id`, `negocio_id`, `follow_up_enviados` e `follow_up_proximo_em` do follow-up, R31.26, zerados por
+  gatilho a cada mudança de situação), `sdr_valores` (valor por critério, com confiança, origem e destino),
   `sdr_decisoes` (linha do tempo e registro de tokens; `conversa_id` nulo = simulador) e `sdr_sugestoes`.
 - **Quem faz o quê.** `MotorSdr`: gate da conversa nova, eventos do Atendimento (`mensagem.recebida` enfileira o
   turno; `conversa.mensagem_da_equipe`, `conversa.atribuida`, `conversa.transferida`, `conversa.resolvida` mudam o
-  estado), o job `sdr.turno` e a aplicação do resultado. `QualificacaoSdrService`: guarda os valores, escreve nos
+  estado), o job `sdr.turno` e a aplicação do resultado, e o follow-up (R31.26: agenda quando a IA envia, a
+  varredura `sdr.follow_up.varredura` reivindica e o `sdr.turno` com `followUp` executa, com as funções puras de
+  `follow-up.ts`). `QualificacaoSdrService`: guarda os valores, escreve nos
   campos do contato e do negócio e faz a passagem para o Comercial. `EfeitosSdrService`: enviar como IA,
   passar para humano, desqualificar e qualificar (os mesmos efeitos no automático e na aprovação da sugestão).
   `TransicoesSdrService`: trava do estado, decisões (com auditoria), "pessoa assumiu", encerrar e o aviso de

@@ -24,11 +24,22 @@ import { ConfiguracaoSdrService } from './configuracao-sdr.service';
 import type { TurnoDoSimuladorSdrDto } from './dto/sdr.dto';
 import { conferirTurnoDoSdr } from './esquema-sdr';
 import {
+  CONTATO_DE_EXEMPLO,
+  type ConfiguracaoDeFollowUp,
+  instrucaoDoFollowUp,
+  MENSAGEM_SINTETICA_DO_FOLLOW_UP,
+  type ModoDoFollowUp,
+  textoComVariaveis,
+  textoSigilosoDoFollowUp,
+  validarFollowUp,
+} from './follow-up';
+import {
   OrcamentoSdrService,
   type UsoDeTokensSdr,
 } from './orcamento-sdr.service';
 import {
   type ContextoDoTurno,
+  mensagemDoLead,
   mensagensDaConversa,
   montarPedidoDoSdr,
   RESPOSTA_DE_VAZAMENTO_DO_SDR,
@@ -87,6 +98,8 @@ export interface TurnoDoSimulador {
   modelo: string;
   /** Versão da base de conhecimento usada. */
   baseVersao: number;
+  /** Follow-up simulado (R31.26); nulo num turno comum. */
+  followUp: { tentativa: number; total: number; modo: ModoDoFollowUp } | null;
 }
 
 @Injectable()
@@ -104,7 +117,19 @@ export class SimuladorSdrService {
     usuario: UsuarioAutenticado,
     dto: TurnoDoSimuladorSdrDto,
   ): Promise<TurnoDoSimulador> {
-    if (dto.mensagens.length === 0 || dto.mensagens.at(-1)?.papel !== 'lead') {
+    const ultimaPapel = dto.mensagens.at(-1)?.papel;
+    if (dto.followUp) {
+      if (ultimaPapel !== 'ia') {
+        throw new DadosInvalidosException(
+          'No follow-up, a última mensagem precisa ser da IA (o lead não respondeu).',
+          {
+            campos: [
+              { campo: 'mensagens', mensagens: ['a última deve ser da IA'] },
+            ],
+          },
+        );
+      }
+    } else if (ultimaPapel !== 'lead') {
       throw new DadosInvalidosException(
         'A última mensagem da conversa precisa ser do lead.',
         {
@@ -113,6 +138,16 @@ export class SimuladorSdrService {
           ],
         },
       );
+    }
+    const followUp = dto.followUp
+      ? await this.followUpDoPedido(dto.followUp)
+      : null;
+    const passo = followUp
+      ? followUp.config.tentativas[followUp.tentativa - 1]
+      : null;
+    if (followUp && passo?.modo === 'TEXTO') {
+      // Texto fixo: sem a IA e sem tokens, com o contato de exemplo.
+      return this.followUpDeTexto(dto, passo.texto, followUp);
     }
     if (!this.ambiente.anthropic.configurada) {
       throw new ServicoIndisponivelException(
@@ -162,12 +197,24 @@ export class SimuladorSdrService {
       nota: antes.nota,
       temperatura: antes.temperatura,
       depoisDoLead: [],
+      ...(followUp && passo?.modo === 'IA'
+        ? {
+            followUp: instrucaoDoFollowUp({
+              tentativa: followUp.tentativa,
+              total: followUp.config.tentativas.length,
+              desde: new Date(),
+              instrucao: passo.instrucao,
+            }),
+          }
+        : {}),
     };
     const mensagens = mensagensDaConversa(
       dto.mensagens.map((m) => ({
         papel: m.papel === 'lead' ? 'lead' : 'equipe',
         texto: m.texto,
       })),
+      undefined,
+      followUp ? mensagemDoLead(MENSAGEM_SINTETICA_DO_FOLLOW_UP) : undefined,
     );
     let resultado;
     try {
@@ -195,6 +242,7 @@ export class SimuladorSdrService {
           config.modelo,
           config.baseVersao,
           null,
+          followUp !== null,
         );
         throw new ServicoIndisponivelException(
           MENSAGENS_DAS_FALHAS[erro.codigo],
@@ -209,22 +257,30 @@ export class SimuladorSdrService {
     const interp = interpretarTurno({
       criterios: cfg.criterios,
       anteriores,
-      daIa: turno.criterios,
-      acao: turno.acao,
+      // Um follow-up não descobre critérios nem muda a ação (R31.26).
+      daIa: followUp ? [] : turno.criterios,
+      acao: followUp ? 'CONTINUAR' : turno.acao,
       parametros,
+    });
+    const motivoDaTroca =
+      followUp && turno.acao !== 'CONTINUAR'
+        ? 'No follow-up a ação é sempre continuar.'
+        : interp.motivoDaTroca;
+    const sigilo = textoSigilosoDaConfiguracao({
+      config,
+      regras,
+      criterios: cfg.criterios,
     });
     const resposta = vazaInstrucoesDoSdr(
       turno.resposta,
-      textoSigilosoDaConfiguracao({
-        config,
-        regras,
-        criterios: cfg.criterios,
-      }),
+      passo?.modo === 'IA'
+        ? `${sigilo}\n${textoSigilosoDoFollowUp(passo.instrucao)}`
+        : sigilo,
     )
       ? RESPOSTA_DE_VAZAMENTO_DO_SDR
       : turno.resposta.trim() ||
         (interp.acao === 'PASSAR_HUMANO' ? config.mensagemPassagem : '');
-    const criterios = turno.criterios.map((c) => {
+    const criterios = (followUp ? [] : turno.criterios).map((c) => {
       const chave = normalizarChave(c.chave);
       const aceito = interp.aceitos.some((a) => a.chave === chave);
       const recusa = interp.recusados.find((r) => r.chave === chave);
@@ -252,6 +308,7 @@ export class SimuladorSdrService {
         temperatura: interp.avaliacao.temperatura,
         tentativas: resultado.tentativas,
       },
+      followUp !== null,
     );
     const u = resultado.uso;
     return {
@@ -271,7 +328,7 @@ export class SimuladorSdrService {
       acao: interp.acao.toLowerCase(),
       acaoPedida: turno.acao.toLowerCase(),
       motivo: turno.motivo,
-      motivoDaTroca: interp.motivoDaTroca,
+      motivoDaTroca,
       resumo: turno.resumo,
       tokens: {
         ...u,
@@ -279,6 +336,121 @@ export class SimuladorSdrService {
       },
       modelo: config.modelo,
       baseVersao: config.baseVersao,
+      followUp: followUp
+        ? {
+            tentativa: followUp.tentativa,
+            total: followUp.config.tentativas.length,
+            modo: 'IA',
+          }
+        : null,
+    };
+  }
+
+  /**
+   * A configuração do follow-up para simular: a salva ou, com
+   * `configuracaoFollowUp`, a da tela (as partes ausentes vêm da salva). `ativo`
+   * não importa aqui. 422 se não vale ou se a tentativa passa do total.
+   */
+  private async followUpDoPedido(
+    pedido: NonNullable<TurnoDoSimuladorSdrDto['followUp']>,
+  ): Promise<{ tentativa: number; config: ConfiguracaoDeFollowUp }> {
+    const salva = (await this.configuracao.paraOMotor()).followUp;
+    let config = salva;
+    if (pedido.configuracaoFollowUp !== undefined) {
+      const lido = validarFollowUp(pedido.configuracaoFollowUp, salva);
+      if (lido.erros) {
+        throw new RegraVioladaException(
+          REGRA_SDR,
+          'A configuração do follow-up para simular não vale: confira os campos.',
+          { campos: lido.erros },
+        );
+      }
+      config = lido.followUp;
+    }
+    const total = config.tentativas.length;
+    if (pedido.tentativa > total) {
+      throw new RegraVioladaException(
+        REGRA_SDR,
+        `A configuração tem ${total} ${total === 1 ? 'tentativa' : 'tentativas'} de follow-up.`,
+        {
+          campos: [
+            {
+              campo: 'followUp.tentativa',
+              mensagens: [`use de 1 a ${total}`],
+            },
+          ],
+        },
+      );
+    }
+    return { tentativa: pedido.tentativa, config };
+  }
+
+  /** Follow-up de texto fixo no simulador: as variáveis com o contato de exemplo, sem tokens. */
+  private async followUpDeTexto(
+    dto: TurnoDoSimuladorSdrDto,
+    texto: string,
+    followUp: { tentativa: number; config: ConfiguracaoDeFollowUp },
+  ): Promise<TurnoDoSimulador> {
+    const cfg = await this.configuracao.paraOMotor();
+    const { config } = cfg;
+    const parametros = {
+      notaMinima: config.notaMinimaQualificado,
+      faixas: { quente: config.faixaQuente, morno: config.faixaMorno },
+      confiancaMinima: cfg.regras.confiancaMinima,
+    };
+    const valores = new Map<string, ValorDescoberto>();
+    for (const v of dto.valores ?? []) {
+      const chave = normalizarChave(v.chave);
+      const criterio = cfg.criterios.find((c) => c.chave === chave);
+      const interpretado = criterio
+        ? interpretarValor(criterio, v.valor)
+        : null;
+      if (interpretado?.ok) {
+        valores.set(chave, {
+          chave,
+          valor: interpretado.valor,
+          confianca: v.confianca,
+        });
+      }
+    }
+    const avaliacao = avaliarQualificacao(cfg.criterios, valores, parametros);
+    return {
+      aviso: AVISO_DO_SIMULADOR,
+      resposta: textoComVariaveis(texto, {
+        contato: CONTATO_DE_EXEMPLO,
+        nomeAssistente: config.nomeAssistente,
+        canal: { nome: 'Simulador' },
+      }),
+      criterios: [],
+      valores: [...valores.values()].map((v) => ({
+        chave: v.chave,
+        rotulo:
+          cfg.criterios.find((c) => c.chave === v.chave)?.rotulo ?? v.chave,
+        valor: String(v.valor),
+        confianca: v.confianca,
+      })),
+      nota: avaliacao.nota,
+      temperatura: avaliacao.temperatura,
+      faltamObrigatorios: avaliacao.faltamObrigatorios,
+      acao: 'continuar',
+      acaoPedida: 'continuar',
+      motivo: 'Follow-up de texto fixo (sem a IA).',
+      motivoDaTroca: null,
+      resumo: '',
+      tokens: {
+        entrada: 0,
+        saida: 0,
+        cacheLeitura: 0,
+        cacheEscrita: 0,
+        total: 0,
+      },
+      modelo: config.modelo,
+      baseVersao: config.baseVersao,
+      followUp: {
+        tentativa: followUp.tentativa,
+        total: followUp.config.tentativas.length,
+        modo: 'TEXTO',
+      },
     };
   }
 
@@ -297,13 +469,16 @@ export class SimuladorSdrService {
       temperatura: 'QUENTE' | 'MORNO' | 'FRIO';
       tentativas: number;
     } | null,
+    followUp = false,
   ): Promise<void> {
     await this.prisma.$transaction(async (tx) => {
       await this.transicoes.registrarDecisao(tx, {
         conversaId: null,
-        tipo: resultado ? 'TURNO' : 'FALHA',
+        tipo: resultado ? (followUp ? 'FOLLOW_UP' : 'TURNO') : 'FALHA',
         titulo: resultado
-          ? 'Turno do simulador'
+          ? followUp
+            ? 'Follow-up do simulador'
+            : 'Turno do simulador'
           : 'Falha no simulador (tokens gastos)',
         motivo: resultado?.motivo ?? null,
         resumo: resultado?.resumo ?? null,

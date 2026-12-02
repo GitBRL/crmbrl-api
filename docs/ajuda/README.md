@@ -78,6 +78,7 @@ Um artigo curto por tarefa, escrito a partir das telas e regras do CRM. Cada art
 - [Papéis e o que cada um pode acessar](configuracoes-papeis-e-permissoes.md)
 - [Meu perfil e Minha equipe](configuracoes-perfil-e-minha-equipe.md)
 - [Configurar o SDR com IA](configuracoes-sdr-ia.md)
+- [Follow-up do SDR com IA: retomar o lead que parou de responder](sdr-follow-up.md)
 - [Convidar e editar usuários](configuracoes-usuarios-convidar-editar.md)
 - [Ativar a verificação em duas etapas](configuracoes-verificacao-em-duas-etapas.md)
 

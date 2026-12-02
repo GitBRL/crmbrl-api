@@ -8,6 +8,7 @@ import {
   IsIn,
   IsInt,
   IsNumber,
+  IsObject,
   IsOptional,
   IsString,
   IsUUID,
@@ -18,6 +19,7 @@ import {
   ValidateIf,
   ValidateNested,
 } from 'class-validator';
+import { HorarioDto } from '../../atendimento/dto/canal-atendimento.dto';
 import { PaginacaoDto } from '../../comum/paginacao/paginacao';
 import {
   AlvoCriterioSdr,
@@ -25,6 +27,11 @@ import {
   TipoCriterioSdr,
   TipoDecisaoSdr,
 } from '../../generated/prisma/client';
+import {
+  ACOES_AO_TERMINAR,
+  MODOS_DO_FOLLOW_UP,
+  TIPOS_DE_HORARIO_DO_FOLLOW_UP,
+} from '../follow-up';
 import {
   ESFORCOS_DO_SDR,
   LIMITES_DO_SDR as L,
@@ -100,6 +107,118 @@ export class RegrasDePassagemDto {
   @IsOptional()
   @IsBoolean({ message: 'deve ser verdadeiro ou falso' })
   reclamacao?: boolean;
+}
+
+// ---------------------------------------------------------------------------
+// Follow-up (R31.26). As classes abaixo documentam o formato; quem valida é o
+// serviço (422 com `detalhes.campos`, por exemplo `followUp.tentativas.0.esperaMinutos`).
+// ---------------------------------------------------------------------------
+
+export class TentativaDeFollowUpSdrDto {
+  @ApiProperty({
+    minimum: L.followUpEsperaMinutos.min,
+    maximum: L.followUpEsperaMinutos.max,
+    description:
+      'Minutos de espera: a 1ª conta da última mensagem da IA sem resposta do lead; cada uma das seguintes, da anterior.',
+    example: 60,
+  })
+  esperaMinutos: number;
+
+  @ApiProperty({
+    enum: MODOS_DO_FOLLOW_UP,
+    description:
+      '`IA` (o Claude escreve seguindo a instrução) ou `TEXTO` (texto fixo, sem tokens).',
+  })
+  modo: (typeof MODOS_DO_FOLLOW_UP)[number];
+
+  @ApiPropertyOptional({
+    minLength: L.followUpInstrucao.min,
+    maxLength: L.followUpInstrucao.max,
+    description: 'Modo `IA`: o que a IA deve fazer nesta tentativa.',
+  })
+  instrucao?: string;
+
+  @ApiPropertyOptional({
+    minLength: L.followUpTexto.min,
+    maxLength: L.followUpTexto.max,
+    description:
+      'Modo `TEXTO`: o texto, com as variáveis das respostas rápidas (`{{contato.primeiroNome}}`…; `usuario.*` = a assistente).',
+  })
+  texto?: string;
+}
+
+export class HorarioDoFollowUpSdrDto {
+  @ApiProperty({
+    enum: TIPOS_DE_HORARIO_DO_FOLLOW_UP,
+    description:
+      '`QUALQUER` (a qualquer hora), `CANAL` (o horário de atendimento do canal; sem horário = qualquer hora) ou `PROPRIO` (a `janela`). Fora do horário, a tentativa espera a próxima abertura.',
+  })
+  tipo: (typeof TIPOS_DE_HORARIO_DO_FOLLOW_UP)[number];
+
+  @ApiPropertyOptional({
+    type: HorarioDto,
+    description:
+      'Obrigatória com `tipo = PROPRIO` (o formato do horário do canal).',
+  })
+  janela?: HorarioDto;
+}
+
+export class AoTerminarDoFollowUpSdrDto {
+  @ApiProperty({
+    minimum: L.followUpEsperaMinutos.min,
+    maximum: L.followUpEsperaMinutos.max,
+    description: 'Minutos sem resposta depois da última tentativa.',
+  })
+  esperaMinutos: number;
+
+  @ApiProperty({
+    enum: ACOES_AO_TERMINAR,
+    description:
+      '`MANTER` (deixar com a IA), `ENCERRAR` (resolver a conversa, sem pesquisa), `PASSAR_EQUIPE` (passar para a equipe, sem mensagem) ou `DESQUALIFICAR`.',
+  })
+  acao: (typeof ACOES_AO_TERMINAR)[number];
+}
+
+export class FollowUpSdrDto {
+  @ApiPropertyOptional({
+    description:
+      'Liga o follow-up (padrão: desligado). Só vale nos canais em modo automático.',
+  })
+  ativo?: boolean;
+
+  @ApiPropertyOptional({
+    type: [TentativaDeFollowUpSdrDto],
+    minItems: L.followUpTentativas.min,
+    maxItems: L.followUpTentativas.max,
+  })
+  tentativas?: TentativaDeFollowUpSdrDto[];
+
+  @ApiPropertyOptional({ type: HorarioDoFollowUpSdrDto })
+  horario?: HorarioDoFollowUpSdrDto;
+
+  @ApiPropertyOptional({ type: AoTerminarDoFollowUpSdrDto })
+  aoTerminar?: AoTerminarDoFollowUpSdrDto;
+}
+
+export class VariaveisDoTemplateFollowUpSdrDto {
+  @ApiProperty({
+    type: [String],
+    maxItems: L.templateVariaveis,
+    description:
+      'Um valor por variável do corpo do template, na ordem; aceita as variáveis `{{contato.primeiroNome}}`…',
+  })
+  corpo: string[];
+}
+
+export class TemplateFollowUpSdrDto {
+  @ApiProperty({ description: 'Nome do template aprovado no canal.' })
+  nome: string;
+
+  @ApiProperty({ example: 'pt_BR' })
+  idioma: string;
+
+  @ApiPropertyOptional({ type: VariaveisDoTemplateFollowUpSdrDto })
+  variaveis?: VariaveisDoTemplateFollowUpSdrDto;
 }
 
 /** `PUT /sdr/configuracao`: parcial. */
@@ -198,17 +317,39 @@ export class AtualizarConfiguracaoSdrDto {
   @ValidateNested()
   @Type(() => RegrasDePassagemDto)
   regrasPassagem?: RegrasDePassagemDto;
+
+  @ApiPropertyOptional({
+    type: FollowUpSdrDto,
+    description:
+      'Follow-up (R31.26). Cada parte enviada (`ativo`, `tentativas`, `horario`, `aoTerminar`) substitui a atual; validação no serviço (422 com os campos).',
+  })
+  @IsOptional()
+  @IsObject({ message: 'deve ser um objeto' })
+  followUp?: Record<string, unknown>;
 }
 
-export class DefinirModoDoCanalSdrDto {
-  @ApiProperty({
+/** `PUT /sdr/canais/:canalId`: o modo e/ou o template do follow-up (pelo menos um). */
+export class AtualizarCanalSdrDto {
+  @ApiPropertyOptional({
     enum: ModoSdr,
     enumName: 'ModoSdr',
     description:
       '`DESLIGADO`, `AUTOMATICO` (a IA responde sozinha) ou `SUGESTAO` (só propõe a resposta ao atendente).',
   })
+  @IsOptional()
   @IsEnum(ModoSdr, { message: 'use DESLIGADO, AUTOMATICO ou SUGESTAO' })
-  modo: ModoSdr;
+  modo?: ModoSdr;
+
+  @ApiPropertyOptional({
+    type: TemplateFollowUpSdrDto,
+    nullable: true,
+    description:
+      'Só no WhatsApp oficial: template aprovado enviado como follow-up quando a janela de 24 h fechou (R31.26). `null` remove.',
+  })
+  @IsOptional()
+  @ValidateIf((_, v) => v !== null)
+  @IsObject({ message: 'deve ser um objeto' })
+  templateFollowUp?: Record<string, unknown> | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -469,6 +610,25 @@ export class ValorDoSimuladorSdrDto {
   confianca: number;
 }
 
+export class FollowUpDoSimuladorSdrDto {
+  @ApiProperty({
+    minimum: 1,
+    maximum: L.followUpTentativas.max,
+    description: 'Qual tentativa simular (1 = a primeira).',
+  })
+  @inteiro(1, L.followUpTentativas.max)
+  tentativa: number;
+
+  @ApiPropertyOptional({
+    type: FollowUpSdrDto,
+    description:
+      'Configuração para testar antes de salvar (as partes ausentes vêm da salva). `ativo` não importa no simulador.',
+  })
+  @IsOptional()
+  @IsObject({ message: 'deve ser um objeto' })
+  configuracaoFollowUp?: Record<string, unknown>;
+}
+
 /** `POST /sdr/simulador/turno`: a conversa até aqui (sem estado no servidor). */
 export class TurnoDoSimuladorSdrDto {
   @ApiProperty({
@@ -503,6 +663,16 @@ export class TurnoDoSimuladorSdrDto {
   @IsOptional()
   @inteiro(0, 1000)
   mensagensDaIa?: number;
+
+  @ApiPropertyOptional({
+    type: FollowUpDoSimuladorSdrDto,
+    description:
+      'Simula um follow-up (R31.26): o lead não respondeu; a última mensagem precisa ser da IA.',
+  })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => FollowUpDoSimuladorSdrDto)
+  followUp?: FollowUpDoSimuladorSdrDto;
 }
 
 // ---------------------------------------------------------------------------

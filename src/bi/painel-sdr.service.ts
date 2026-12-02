@@ -79,6 +79,20 @@ const CARTOES: readonly DefinicaoDeCartao[] = [
     dica: 'Qualificadas do período cujo negócio foi ganho, sobre o total de qualificadas. Sem qualificadas, não há valor.',
   },
   {
+    chave: 'followUpsEnviados',
+    rotulo: 'Follow-ups enviados',
+    unidade: 'numero',
+    melhorQuando: null,
+    dica: 'Mensagens de follow-up que a IA enviou no período a leads que não responderam (texto, IA ou template).',
+  },
+  {
+    chave: 'responderamAoFollowUp',
+    rotulo: 'Responderam ao follow-up',
+    unidade: 'numero',
+    melhorQuando: 'maior',
+    dica: 'Conversas em que o lead escreveu depois de um follow-up enviado no período.',
+  },
+  {
     chave: 'emAtendimento',
     rotulo: 'IA atendendo agora',
     unidade: 'numero',
@@ -114,6 +128,8 @@ interface LinhaDeEventos {
   desqualificadas: number;
   passadas: number;
   conversas_com_acao: number;
+  follow_ups_enviados: number;
+  responderam_ao_follow_up: number;
   tokens_entrada: number;
   tokens_saida: number;
   tokens_cache_leitura: number;
@@ -136,6 +152,8 @@ const SEM_EVENTOS: Omit<LinhaDeEventos, 'chave'> = {
   desqualificadas: 0,
   passadas: 0,
   conversas_com_acao: 0,
+  follow_ups_enviados: 0,
+  responderam_ao_follow_up: 0,
   tokens_entrada: 0,
   tokens_saida: 0,
   tokens_cache_leitura: 0,
@@ -161,7 +179,8 @@ function totalDeTokens(l: LinhaDeEventos | Contagens): number {
 /**
  * Painel SDR com IA (R20, R31.22): conversas atendidas, qualificadas,
  * desqualificadas e passadas para a equipe (por motivo), primeira resposta da
- * IA, conversão para o Comercial e custo em tokens, por canal e por dia.
+ * IA, conversão para o Comercial, follow-ups enviados e respondidos (R31.26) e
+ * custo em tokens, por canal e por dia.
  * Visibilidade: a das conversas (R12) — como o Atendimento, o Marketing não vê o
  * painel. O custo em tokens só aparece para Admin e C-level.
  *
@@ -233,7 +252,9 @@ export class PainelSdrService {
         (count(*) FILTER (WHERE d.tipo = 'QUALIFICADO'::tipo_decisao_sdr))::int AS qualificadas,
         (count(*) FILTER (WHERE d.tipo = 'DESQUALIFICADO'::tipo_decisao_sdr))::int AS desqualificadas,
         (count(*) FILTER (WHERE d.categoria IS NOT NULL))::int AS passadas,
-        (count(DISTINCT d.conversa_id) FILTER (WHERE d.tipo IN ('TURNO'::tipo_decisao_sdr, 'QUALIFICADO'::tipo_decisao_sdr, 'DESQUALIFICADO'::tipo_decisao_sdr)))::int AS conversas_com_acao,
+        (count(DISTINCT d.conversa_id) FILTER (WHERE d.tipo IN ('TURNO'::tipo_decisao_sdr, 'QUALIFICADO'::tipo_decisao_sdr, 'DESQUALIFICADO'::tipo_decisao_sdr, 'FOLLOW_UP'::tipo_decisao_sdr)))::int AS conversas_com_acao,
+        (count(*) FILTER (WHERE d.tipo = 'FOLLOW_UP'::tipo_decisao_sdr AND d.acao = 'CONTINUAR'::acao_sdr))::int AS follow_ups_enviados,
+        (count(DISTINCT d.conversa_id) FILTER (WHERE d.tipo = 'FOLLOW_UP'::tipo_decisao_sdr AND d.acao = 'CONTINUAR'::acao_sdr AND c.ultima_entrada_em > d.criado_em))::int AS responderam_ao_follow_up,
         (coalesce(sum(d.tokens_entrada), 0))::int AS tokens_entrada,
         (coalesce(sum(d.tokens_saida), 0))::int AS tokens_saida,
         (coalesce(sum(d.tokens_cache_leitura), 0))::int AS tokens_cache_leitura,
@@ -503,6 +524,8 @@ function valores(
     primeiraRespostaMediana: numero(l.primeira_mediana, 0),
     negociosGanhos: l.ganhos,
     conversao: percentual(l.ganhos, l.qualificadas),
+    followUpsEnviados: l.follow_ups_enviados,
+    responderamAoFollowUp: l.responderam_ao_follow_up,
     tokens,
     tokensPorConversa:
       l.conversas_com_acao > 0

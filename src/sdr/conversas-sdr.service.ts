@@ -47,6 +47,7 @@ import {
   type CriterioDoMotor,
   type ValorDeCriterio,
 } from './qualificacao';
+import { type AcaoAoTerminar, type ConfiguracaoDeFollowUp } from './follow-up';
 import { QualificacaoSdrService } from './qualificacao-sdr.service';
 import { REGRA_SDR, ROTULO_DA_SITUACAO_SDR } from './sdr.constantes';
 import {
@@ -146,12 +147,49 @@ export interface EstadoDoSdrNaConversa {
   };
   qualificacao: QualificacaoDoSdr | null;
   sugestao: SugestaoDoSdr | null;
+  /**
+   * Follow-up (R31.26): o próximo passo agendado — a tentativa `enviados + 1`
+   * de `total` ou, depois da última, o "ao terminar" (`aoTerminar`) — em
+   * `proximoEm`. Nulo quando nada está agendado (ou o follow-up está desligado).
+   */
+  followUp: FollowUpDaConversa | null;
   decisoes: DecisaoDoSdr[];
   acoes: {
     assumir: boolean;
     devolver: boolean;
     aprovarSugestao: boolean;
     descartarSugestao: boolean;
+  };
+}
+
+export interface FollowUpDaConversa {
+  enviados: number;
+  total: number;
+  proximoEm: string;
+  proximaAcao: 'TENTATIVA' | 'AO_TERMINAR';
+  aoTerminar: AcaoAoTerminar;
+}
+
+/** O que está agendado do follow-up na conversa (só com a IA atendendo e o follow-up ligado). */
+function followUpDaConversa(
+  estado: SdrConversa,
+  config: ConfiguracaoDeFollowUp,
+): FollowUpDaConversa | null {
+  if (
+    estado.situacao !== 'ATIVA' ||
+    estado.modo !== 'AUTOMATICO' ||
+    !estado.followUpProximoEm ||
+    !config.ativo
+  ) {
+    return null;
+  }
+  const total = config.tentativas.length;
+  return {
+    enviados: estado.followUpEnviados,
+    total,
+    proximoEm: estado.followUpProximoEm.toISOString(),
+    proximaAcao: estado.followUpEnviados < total ? 'TENTATIVA' : 'AO_TERMINAR',
+    aoTerminar: config.aoTerminar.acao,
   };
 }
 
@@ -332,6 +370,7 @@ export class ConversasSdrService {
         tokens: { ...TOKENS_ZERADOS, total: 0 },
         qualificacao: null,
         sugestao: null,
+        followUp: null,
         decisoes: [],
         acoes: {
           assumir: false,
@@ -406,6 +445,7 @@ export class ConversasSdrService {
             criadoEm: sugestao.criadoEm.toISOString(),
           }
         : null,
+      followUp: followUpDaConversa(estado, cfg.followUp),
       decisoes: decisoes.map((d) => decisaoDe(d, nomes)),
       acoes: {
         assumir: aberta && estado.situacao === 'ATIVA',

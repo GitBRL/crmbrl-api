@@ -3,6 +3,7 @@
  * entende o pedido `turno_sdr` (o mesmo combinado da Anthropic falsa do
  * ambiente dos agentes). Sem roteiro, responde de forma determinística:
  *
+ * - o sistema traz "FOLLOW-UP" (R31.26): a retomada padrão, continuar, sem critérios;
  * - a última mensagem do lead tem "humano" ou "atendente": passar_humano;
  * - tem "matricular" ou "quero fechar": qualificado, com todos os critérios da
  *   linha `CRITERIOS:` preenchidos;
@@ -57,6 +58,10 @@ export function ultimaDoLead(p: ParametrosDoFluxo): string {
   return textoDe(m?.content);
 }
 
+/** A resposta da Anthropic falsa ao pedido de follow-up (a mesma do ambiente dos agentes). */
+export const RESPOSTA_DO_FOLLOW_UP_FALSO =
+  'Oi! Passando para saber se ficou alguma dúvida. Posso ajudar?';
+
 export function ehPedidoDoSdr(p: ParametrosDoFluxo): boolean {
   const formato = p.output_config?.format as
     { schema?: { title?: string } } | undefined;
@@ -91,6 +96,15 @@ function turnoPadrao(p: ParametrosDoFluxo): TurnoFalso {
     .map((c) => c.trim())
     .filter(Boolean);
   const q = semAcento(lead);
+  if (sistema.includes('FOLLOW-UP')) {
+    return {
+      resposta: RESPOSTA_DO_FOLLOW_UP_FALSO,
+      criterios: [],
+      acao: 'continuar',
+      motivo: 'Retomada da conversa com o lead que não respondeu.',
+      resumo: 'O lead não respondeu; a IA retomou a conversa.',
+    };
+  }
   if (/humano|atendente/.test(q)) {
     return {
       resposta:
