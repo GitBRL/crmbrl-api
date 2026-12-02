@@ -201,6 +201,69 @@ describe('Atendimento — conversas (e2e)', () => {
     });
   });
 
+  describe('conversa em aberto de um contato (R12.19)', () => {
+    it('R12.19 — contatoId + status e tipoCanal repetidos na query: só as em aberto do WhatsApp, a mais recente primeiro', async () => {
+      const canalWhatsapp = await criarCanal(t, {
+        tipo: 'WHATSAPP',
+        nome: 'WhatsApp',
+        filaPadrao: cenario.fila,
+      });
+      const canalOficial = await criarCanal(t, {
+        tipo: 'WHATSAPP_OFICIAL',
+        nome: 'Oficial',
+        filaPadrao: cenario.fila,
+      });
+      const contato = await criarContato(t, { telefone: '11988887777' });
+      const outro = await criarContato(t, { telefone: '11977776666' });
+      const base = { contato, fila: cenario.fila } as const;
+      const antiga = await criarConversa(t, {
+        ...base,
+        canal: canalWhatsapp,
+        status: 'PENDENTE',
+      });
+      const recente = await criarConversa(t, {
+        ...base,
+        canal: canalOficial,
+        status: 'ABERTA',
+      });
+      const resolvida = await criarConversa(t, {
+        ...base,
+        canal: canalWhatsapp,
+        status: 'RESOLVIDA',
+      });
+      const noSite = await criarConversa(t, {
+        ...base,
+        canal: cenario.canal,
+        status: 'ABERTA',
+      });
+      const deOutro = await criarConversa(t, {
+        contato: outro,
+        fila: cenario.fila,
+        canal: canalWhatsapp,
+        status: 'ABERTA',
+      });
+      const hoje = Date.now();
+      for (const [conversa, atraso] of [
+        [antiga, 5],
+        [recente, 1],
+        [resolvida, 0],
+        [noSite, 0],
+        [deOutro, 0],
+      ] as const) {
+        await t.prisma.conversa.update({
+          where: { id: conversa.id },
+          data: { ultimaMensagemEm: new Date(hoje - atraso * 3_600_000) },
+        });
+      }
+      const query =
+        `?contatoId=${contato.id}&status=ABERTA&status=PENDENTE` +
+        '&tipoCanal=WHATSAPP&tipoCanal=WHATSAPP_OFICIAL';
+      const { ids, corpo } = await idsVistos(cenario.admin, query);
+      expect(ids).toEqual([recente.id, antiga.id]);
+      expect(corpo.total).toBe(2);
+    });
+  });
+
   describe('assumir e transferir', () => {
     it('R12 — assume a sem responsável; 409 se alguém já assumiu', async () => {
       const c = await cincoConversas();

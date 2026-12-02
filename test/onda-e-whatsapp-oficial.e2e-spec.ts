@@ -12,6 +12,7 @@ import { LimitadorDeRequisicoes } from '../src/canais/comum/limitador';
 import { RegistroCanais } from '../src/canais/registro-canais';
 import { FILA_ENVIO_ATENDIMENTO } from '../src/atendimento/atendimento.constantes';
 import { type CenarioDoAtendimento, montarCenario } from './atendimento-apoio';
+import { caminhoSemProva, ConferenciaDeProva } from './utils/prova-da-chave';
 import {
   type AppTeste,
   type ClienteHttp,
@@ -54,6 +55,7 @@ interface TemplateFalso {
 /** Graph API falsa (Cloud API do WhatsApp), numa porta livre. */
 async function subirGraphFalsa() {
   const pedidos: PedidoRecebido[] = [];
+  const prova = new ConferenciaDeProva(APP_SECRET);
   const estado = {
     sequencia: 0,
     /** Respostas de erro por destinatário (`to`). */
@@ -80,7 +82,7 @@ async function subirGraphFalsa() {
           : null;
       pedidos.push({
         metodo: req.method ?? '',
-        caminho: `${url.pathname}${url.search}`,
+        caminho: caminhoSemProva(url),
         autorizacao: req.headers.authorization,
         tipo,
         corpo,
@@ -109,6 +111,14 @@ async function subirGraphFalsa() {
             code: 190,
           },
         });
+        return;
+      }
+      // "Exigir chave secreta do aplicativo" ligado: toda chamada com token traz o appsecret_proof (a CDN não).
+      const recusa = url.pathname.startsWith('/cdn/')
+        ? null
+        : prova.conferir(url, token);
+      if (recusa) {
+        responder(recusa.status, { error: recusa.erro });
         return;
       }
       if (url.pathname === '/cdn/foto.png') {
@@ -196,6 +206,7 @@ async function subirGraphFalsa() {
     url: `http://127.0.0.1:${port}`,
     pedidos,
     estado,
+    prova,
     fechar: () =>
       new Promise<void>((resolver) => servidor.close(() => resolver())),
   };
@@ -257,6 +268,7 @@ describe('Canal WhatsApp oficial (e2e)', () => {
   beforeEach(async () => {
     await t.limparBanco();
     graph.pedidos.length = 0;
+    graph.prova.limpar();
     graph.estado.sequencia = 0;
     graph.estado.erroPara.clear();
     graph.estado.instaveis.clear();
@@ -270,9 +282,15 @@ describe('Canal WhatsApp oficial (e2e)', () => {
     cenario = await montarCenario(t);
     admin = await entrarComo(t, cenario.admin);
   });
+  afterEach(() => {
+    // R14.10 — nenhuma chamada com token saiu sem o appsecret_proof certo.
+    expect(graph.prova.recusadas).toEqual([]);
+  });
   afterAll(async () => {
     await t?.fechar();
     await graph?.fechar();
+    // R14.10 — a conferência da prova rodou de verdade (não passou em branco).
+    expect(graph.prova.totalAceitas).toBeGreaterThan(0);
   });
 
   async function criarOficial(corpo: object = {}) {
@@ -1610,6 +1628,75 @@ describe('Canal WhatsApp oficial (e2e)', () => {
         });
     });
 
+    it('R12.19 — o seletor de quem começa a conversa lista os templates aprovados do canal, com a janela fechada', async () => {
+      const canal = await criarOficial();
+      await admin
+        .post(
+          `/api/v1/whatsapp-oficial/canais/${canal.id}/templates/sincronizar`,
+        )
+        .expect(200);
+      const lista = await admin
+        .get(`/api/v1/atendimento/canais/${canal.id}/templates`)
+        .expect(200);
+      expect(lista.body).toMatchObject({
+        suportado: true,
+        janelaAberta: false,
+        janelaAte: null,
+        aviso: expect.stringContaining('template aprovado'),
+      });
+      expect(
+        lista.body.itens.map((i: { nome: string }) => i.nome).sort(),
+      ).toEqual(['pedido_enviado', 'promocao']);
+      expect(lista.body.itens[0].corpo.variaveis).toBeDefined();
+      // Canal sem templates, canal inexistente e quem não usa o Atendimento.
+      await admin
+        .get(`/api/v1/atendimento/canais/${cenario.canal.id}/templates`)
+        .expect(200, {
+          suportado: false,
+          janelaAberta: true,
+          janelaAte: null,
+          aviso: null,
+          sincronizadoEm: null,
+          itens: [],
+        });
+      await admin
+        .get(
+          '/api/v1/atendimento/canais/00000000-0000-4000-8000-000000000000/templates',
+        )
+        .expect(404);
+      const marketing = await entrarComo(t, cenario.marketing);
+      await marketing
+        .get(`/api/v1/atendimento/canais/${canal.id}/templates`)
+        .expect(403);
+    });
+
+    it('R12.19 — a lista de canais diz se o WhatsApp está conectado para enviar (oficial sem erro; outros tipos nulo)', async () => {
+      const canal = await criarOficial();
+      const lista = await admin.get('/api/v1/atendimento/canais').expect(200);
+      const canais = lista.body as {
+        id: string;
+        tipo: string;
+        conectado: boolean | null;
+      }[];
+      expect(canais.find((c) => c.id === canal.id)?.conectado).toBe(true);
+      for (const c of canais) {
+        if (c.tipo === 'WHATSAPP') {
+          expect(typeof c.conectado).toBe('boolean');
+        } else if (c.tipo !== 'WHATSAPP_OFICIAL') {
+          expect(c.conectado).toBeNull();
+        }
+      }
+      // Erro registrado no canal oficial: deixa de aparecer como conectado.
+      await t.prisma.canal.update({
+        where: { id: canal.id },
+        data: { ultimoErro: 'Token recusado pela Meta.' },
+      });
+      const depois = await admin
+        .get(`/api/v1/atendimento/canais/${canal.id}`)
+        .expect(200);
+      expect(depois.body.conectado).toBe(false);
+    });
+
     async function comTemplates() {
       const { canal, conversa } = await conversaComJanela();
       await admin
@@ -1793,6 +1880,8 @@ describe('Canal WhatsApp oficial (e2e)', () => {
         regra: 'R28',
         apenasTemplate: true,
       });
+      expect(semTemplate.body.mensagem).toEqual(expect.any(String));
+      expect(semTemplate.body.mensagem).not.toBe('');
       expect(await t.prisma.conversa.count()).toBe(0);
       const semTelefone = await criarContato(t, { nome: 'Sem telefone' });
       await admin

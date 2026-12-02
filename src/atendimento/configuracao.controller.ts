@@ -23,6 +23,7 @@ import { UsuarioAtual } from '../auth/decorators';
 import type { UsuarioAutenticado } from '../auth/usuario-autenticado';
 import { ApiRespostasDeErro } from '../comum/erros/documentacao-erros';
 import { ParseIdPipe } from '../comum/validacao/parse-id.pipe';
+import { TemplatesDaConversaDto } from '../canais/templates-canal.dto';
 import { CanaisDoAtendimentoService } from './canais-atendimento.service';
 import {
   AtualizarAtendimentoDoCanalDto,
@@ -301,6 +302,22 @@ export class CanaisDoAtendimentoController {
     @Param('id', ParseIdPipe) id: string,
   ): Promise<CanalDoAtendimentoDto> {
     return this.canais.detalhar(usuario, id);
+  }
+
+  @Get(':id/templates')
+  @ApiOperation({
+    summary:
+      'Templates aprovados do canal para começar uma conversa (WhatsApp oficial)',
+    description:
+      'Mesmo formato de `GET /atendimento/conversas/:id/templates`, para escolher o template antes de existir conversa: só os aprovados, com as variáveis de cada um, `janelaAberta=false` e um `aviso` dizendo que a conversa nova começa por template aprovado pela Meta. Canal que não é WhatsApp oficial: `suportado=false` e lista vazia. O envio é `POST /atendimento/conversas` com `template`.',
+  })
+  @ApiOkResponse({ type: TemplatesDaConversaDto })
+  @ApiRespostasDeErro(400, 404)
+  templates(
+    @UsuarioAtual() usuario: UsuarioAutenticado,
+    @Param('id', ParseIdPipe) id: string,
+  ): Promise<TemplatesDaConversaDto> {
+    return this.canais.templates(usuario, id);
   }
 
   @Patch(':id')
