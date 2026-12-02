@@ -1,13 +1,13 @@
 ---
 titulo: Configurar o SDR com IA (canais, persona, base, critérios, limites e simulador)
 area: configuracoes
-telas: [/configuracoes/sdr, /configuracoes/sdr/canais, /configuracoes/sdr/persona, /configuracoes/sdr/conhecimento, /configuracoes/sdr/criterios, /configuracoes/sdr/regras, /configuracoes/sdr/simulador]
+telas: [/configuracoes/sdr, /configuracoes/sdr/canais, /configuracoes/sdr/persona, /configuracoes/sdr/conhecimento, /configuracoes/sdr/criterios, /configuracoes/sdr/regras, /configuracoes/sdr/follow-up, /configuracoes/sdr/simulador]
 papeis: Só o Admin configura. Os outros papéis veem o resultado nas conversas, nos contatos e nos negócios.
 palavras-chave: [sdr, ia, assistente virtual, qualificação, critérios, temperatura, nota, base de conhecimento, persona, simulador, orçamento, tokens, modo automático, modo sugestão, passar para humano, boas-vindas]
 ---
 # Configurar o SDR com IA
 
-O SDR com IA é uma assistente virtual que responde o lead novo, descobre o que o Comercial precisa saber (curso, modalidade, quando quer começar, cidade, forma de pagamento, quem decide), dá uma nota e uma temperatura e, quando o lead está qualificado, passa o negócio para o Comercial pelo rodízio, com um resumo. Tudo fica em **Configurações > SDR com IA** (só o Admin). A barra de partes tem seis abas.
+O SDR com IA é uma assistente virtual que responde o lead novo, descobre o que o Comercial precisa saber (curso, modalidade, quando quer começar, cidade, forma de pagamento, quem decide), dá uma nota e uma temperatura e, quando o lead está qualificado, passa o negócio para o Comercial pelo rodízio, com um resumo. Tudo fica em **Configurações > SDR com IA** (só o Admin). A barra de partes tem sete abas.
 
 ## 1. Canais: onde a IA atua
 Cada canal (WhatsApp, WhatsApp oficial, chat do site, Instagram e Messenger; o e-mail fica de fora) tem um modo, que vale na hora:
@@ -42,8 +42,11 @@ Arraste pela alça (ou use os botões Subir e Descer, que funcionam pelo teclado
 - **Quando passar para uma pessoa:** o lead pede um humano, assunto sensível ou fora do escopo, reclamação, a IA sem confiança (com a confiança mínima de 0 a 1) e muitas mensagens sem avanço. Em todos os casos a conversa vai para a equipe com um resumo.
 - **Limites:** orçamento mensal de tokens (em branco, sem limite) com o consumo do mês, mensagens da IA por conversa, mensagens sem avanço, espera para agrupar mensagens seguidas do lead (padrão 8 segundos) e o modelo da IA. Se o orçamento acaba, os leads novos vão para a equipe e o Admin é avisado.
 
-## 6. Simulador
-Teste sem risco. Escreva como o lead escreveria; a IA responde com a configuração **salva** agora. Nada é enviado a ninguém e nada é gravado em contato ou negócio. A cada resposta aparecem os **critérios descobertos** (com a confiança), a **nota**, a **temperatura** e a **ação**: continuar, qualificado, desqualificado ou passar para uma pessoa. **Recomeçar** limpa a conversa. Os tokens do simulador contam no orçamento do mês.
+## 6. Follow-up
+Quando o lead para de responder, a IA pode retomá-lo sozinha, em até 5 tentativas (a IA escreve ou texto fixo), no horário que você escolher, e no fim deixar com a IA, resolver a conversa, passar para a equipe ou desqualificar. Vem desligado e só vale no modo automático. Veja `sdr-follow-up.md`.
+
+## 7. Simulador
+Teste sem risco. Escreva como o lead escreveria; a IA responde com a configuração **salva** agora. Nada é enviado a ninguém e nada é gravado em contato ou negócio. A cada resposta aparecem os **critérios descobertos** (com a confiança), a **nota**, a **temperatura** e a **ação**: continuar, qualificado, desqualificado ou passar para uma pessoa. **Recomeçar** limpa a conversa. **Simular follow-up (o lead não respondeu)** mostra a próxima tentativa do follow-up. Os tokens do simulador contam no orçamento do mês.
 
 Dicas:
 - Depois de mudar critérios ou a base, teste no simulador antes de ligar um canal em modo automático.

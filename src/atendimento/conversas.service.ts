@@ -781,6 +781,75 @@ export class ConversasService {
   }
 
   /**
+   * Resolve a conversa sem uma pessoa (R31.26: o follow-up do SDR ficou sem
+   * resposta): **sem** pesquisa de satisfação, com o aviso de sistema, a
+   * auditoria (o ator é o do contexto, por exemplo `IA`) e o mesmo evento
+   * `conversa.resolvida`. Roda na transação de quem chama; devolve `false` se a
+   * conversa não existe ou já estava resolvida.
+   */
+  async resolverPeloSistema(
+    tx: Tx,
+    id: string,
+    opcoes: { aviso: string; resumoDaAuditoria: string },
+  ): Promise<boolean> {
+    await tx.$queryRaw`SELECT id FROM conversas WHERE id = ${id}::uuid FOR UPDATE`;
+    const conversa = await tx.conversa.findUnique({
+      where: { id },
+      include: {
+        contato: { select: { nome: true } },
+        fila: { select: { area: true } },
+      },
+    });
+    if (!conversa || conversa.status === 'RESOLVIDA') {
+      return false;
+    }
+    const agora = new Date();
+    const resolvida = await tx.conversa.update({
+      where: { id },
+      data: {
+        status: 'RESOLVIDA',
+        resolvidaEm: agora,
+        resolvidaPorId: null,
+        aguardandoDesde: null,
+        naoLidas: 0,
+      },
+    });
+    await tx.mensagem.updateMany({
+      where: { conversaId: id, direcao: 'ENTRADA', lidaEm: null },
+      data: { lidaEm: agora },
+    });
+    await this.motor.avisoDeSistema(
+      tx,
+      { ...resolvida, fila: conversa.fila },
+      opcoes.aviso,
+      { evento: 'resolvida' },
+    );
+    await this.auditoria.registrar(tx, {
+      acao: 'conversa.resolvida',
+      entidade: 'conversa',
+      entidadeId: id,
+      resumo: opcoes.resumoDaAuditoria,
+      dados: { pesquisaEnviada: false, peloSistema: true },
+      relacionados: { contato: conversa.contatoId },
+    });
+    await this.eventos.publicar(tx, EVENTOS_DO_ATENDIMENTO.CONVERSA_RESOLVIDA, {
+      conversaId: id,
+      canalId: conversa.canalId,
+      contatoId: conversa.contatoId,
+      filaId: conversa.filaId,
+      responsavelId: conversa.responsavelId,
+      resolvidaPorId: null,
+      duracaoSegundos: Math.round(
+        (agora.getTime() - conversa.criadoEm.getTime()) / 1000,
+      ),
+      pesquisaEnviada: false,
+    });
+    await this.motor.emitirConversa(tx, id);
+    await this.motor.publicarContagens(tx, this.motor.afetadosPor(conversa));
+    return true;
+  }
+
+  /**
    * Reabre uma conversa resolvida (R12). 409 se o contato já tem outra
    * conversa em aberto no canal. Sem responsável ativo, fica com quem reabriu.
    */

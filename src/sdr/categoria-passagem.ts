@@ -18,6 +18,7 @@ export const CATEGORIAS_DE_PASSAGEM = {
   canal_ou_ia_indisponivel: 'Canal desativado, SDR desligado ou IA sem chave',
   fluxo: 'Fluxo automático passou para a equipe',
   falha_da_ia: 'Falha da IA',
+  sem_resposta: 'Sem resposta ao follow-up',
   outro: 'Outro motivo',
 } as const;
 
@@ -50,6 +51,7 @@ export function categoriaDaPassagem(
     return null;
   }
   const t = semAcento(`${motivo ?? ''} ${titulo ?? ''}`);
+  if (t.includes('nao respondeu ao follow-up')) return 'sem_resposta';
   if (t.includes('orcamento mensal')) return 'orcamento';
   if (t.includes('sem avanco')) return 'sem_avanco';
   if (t.includes('limite') && (t.includes('token') || t.includes('mensagens')))

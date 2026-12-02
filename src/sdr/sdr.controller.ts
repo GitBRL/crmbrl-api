@@ -24,7 +24,7 @@ import {
   AtualizarCriterioSdrDto,
   CriarArtigoSdrDto,
   CriarCriterioSdrDto,
-  DefinirModoDoCanalSdrDto,
+  AtualizarCanalSdrDto,
   AprovarSugestaoSdrDto,
   FiltroDecisoesSdrDto,
   ReordenarCriteriosSdrDto,
@@ -54,7 +54,7 @@ export class SdrConfiguracaoController {
   @Get('configuracao')
   @ApiOperation({
     summary:
-      'Configuração geral (persona, modelo, limites, faixas, regras de passagem), modelos aceitos e se a chave da IA existe',
+      'Configuração geral (persona, modelo, limites, faixas, regras de passagem, follow-up), modelos aceitos e se a chave da IA existe',
   })
   geral() {
     return this.configuracao.geral();
@@ -80,15 +80,16 @@ export class SdrConfiguracaoController {
 
   @Put('canais/:canalId')
   @ApiOperation({
-    summary: 'Modo do SDR no canal: DESLIGADO, AUTOMATICO ou SUGESTAO',
+    summary:
+      'Modo do SDR no canal (DESLIGADO, AUTOMATICO ou SUGESTAO) e, no WhatsApp oficial, o template do follow-up fora da janela de 24 h',
   })
   @ApiRespostasDeErro(400, 404, 422)
   modo(
     @UsuarioAtual() u: UsuarioAutenticado,
     @Param('canalId', ParseIdPipe) canalId: string,
-    @Body() dto: DefinirModoDoCanalSdrDto,
+    @Body() dto: AtualizarCanalSdrDto,
   ) {
-    return this.configuracao.definirModo(u, canalId, dto.modo);
+    return this.configuracao.atualizarCanal(u, canalId, dto);
   }
 
   // Base de conhecimento ------------------------------------------------------

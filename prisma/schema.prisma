@@ -3944,6 +3944,8 @@ enum TipoDecisaoSdr {
   /// Algo impediu a IA (orçamento, janela de 24 h, opt-out, limite).
   BLOQUEIO
   FALHA
+  /// Follow-up (R31.26): a IA retomou a conversa com o lead que não respondeu, ou aplicou o "ao terminar".
+  FOLLOW_UP
 
   @@map("tipo_decisao_sdr")
 }
@@ -3971,6 +3973,9 @@ model SdrConfiguracao {
   faixaMorno                Int       @default(40) @map("faixa_morno")
   /// `{ pedidoHumano, assuntoSensivel, baixaConfianca, confiancaMinima, semAvanco, reclamacao }`.
   regrasPassagem            Json      @default("{\"pedidoHumano\": true, \"assuntoSensivel\": true, \"baixaConfianca\": true, \"confiancaMinima\": 0.4, \"semAvanco\": true, \"reclamacao\": true}") @map("regras_passagem")
+  /// Follow-up (R31.26): `{ ativo, tentativas: [{ esperaMinutos, modo: IA|TEXTO, instrucao?, texto? }],
+  /// horario: { tipo: QUALQUER|CANAL|PROPRIO, janela? }, aoTerminar: { esperaMinutos, acao } }`. Desligado por padrão.
+  followUp                  Json      @default("{\"ativo\": false, \"horario\": {\"tipo\": \"PROPRIO\", \"janela\": {\"dias\": {\"1\": [{\"fim\": \"20:00\", \"inicio\": \"08:00\"}], \"2\": [{\"fim\": \"20:00\", \"inicio\": \"08:00\"}], \"3\": [{\"fim\": \"20:00\", \"inicio\": \"08:00\"}], \"4\": [{\"fim\": \"20:00\", \"inicio\": \"08:00\"}], \"5\": [{\"fim\": \"20:00\", \"inicio\": \"08:00\"}], \"6\": [{\"fim\": \"14:00\", \"inicio\": \"08:00\"}]}, \"fusoHorario\": \"America/Sao_Paulo\"}}, \"aoTerminar\": {\"acao\": \"ENCERRAR\", \"esperaMinutos\": 1440}, \"tentativas\": [{\"modo\": \"IA\", \"instrucao\": \"Retome a conversa de forma leve, lembrando o último assunto, e faça uma pergunta simples.\", \"esperaMinutos\": 60}, {\"modo\": \"IA\", \"instrucao\": \"Pergunte se ficou alguma dúvida e ofereça ajuda com o próximo passo, sem pressionar.\", \"esperaMinutos\": 1440}, {\"modo\": \"TEXTO\", \"texto\": \"Oi, {{contato.primeiroNome}}! Vou encerrar nosso atendimento por aqui, mas é só me chamar quando quiser continuar.\", \"esperaMinutos\": 4320}]}") @map("follow_up")
   /// Sobe a cada mudança na base de conhecimento (vai no registro de cada decisão).
   baseVersao                Int       @default(1) @map("base_versao")
   /// Avisos ao Admin já enviados por mês: `{ "2026-11": { "80": true, "100": true } }`.
@@ -3985,13 +3990,16 @@ model SdrConfiguracao {
 
 /// Modo do SDR em cada canal (sem linha = desligado).
 model SdrCanal {
-  id              String   @id @default(uuid()) @db.Uuid
-  canalId         String   @unique @map("canal_id") @db.Uuid
-  canal           Canal    @relation(fields: [canalId], references: [id], onDelete: Cascade)
-  modo            ModoSdr  @default(DESLIGADO)
-  atualizadoPorId String?  @map("atualizado_por_id") @db.Uuid
-  criadoEm        DateTime @default(now()) @map("criado_em") @db.Timestamptz(3)
-  atualizadoEm    DateTime @updatedAt @map("atualizado_em") @db.Timestamptz(3)
+  id               String   @id @default(uuid()) @db.Uuid
+  canalId          String   @unique @map("canal_id") @db.Uuid
+  canal            Canal    @relation(fields: [canalId], references: [id], onDelete: Cascade)
+  modo             ModoSdr  @default(DESLIGADO)
+  /// Template aprovado do WhatsApp oficial para o follow-up fora da janela de 24 h (R31.26):
+  /// `{ nome, idioma, variaveis?: { corpo: string[] } }`. Nulo = sem template.
+  templateFollowUp Json?    @map("template_follow_up")
+  atualizadoPorId  String?  @map("atualizado_por_id") @db.Uuid
+  criadoEm         DateTime @default(now()) @map("criado_em") @db.Timestamptz(3)
+  atualizadoEm     DateTime @updatedAt @map("atualizado_em") @db.Timestamptz(3)
 
   @@map("sdr_canais")
 }
@@ -4092,12 +4100,18 @@ model SdrConversa {
   negocioId          String?         @map("negocio_id") @db.Uuid
   qualificadaEm      DateTime?       @map("qualificada_em") @db.Timestamptz(3)
   primeiraRespostaEm DateTime?       @map("primeira_resposta_em") @db.Timestamptz(3)
+  /// Follow-up (R31.26): tentativas enviadas desde a última mensagem da IA sem resposta do lead.
+  followUpEnviados   Int             @default(0) @map("follow_up_enviados")
+  /// Quando vence a próxima tentativa (ou o "ao terminar"); nulo = nada agendado. Um gatilho no banco
+  /// zera os dois campos a cada mudança de situação (`situacao` ou `situacao_desde`).
+  followUpProximoEm  DateTime?       @map("follow_up_proximo_em") @db.Timestamptz(3)
   criadoEm           DateTime        @default(now()) @map("criado_em") @db.Timestamptz(3)
   atualizadoEm       DateTime        @updatedAt @map("atualizado_em") @db.Timestamptz(3)
 
   valores SdrValor[]
 
   @@index([situacao])
+  @@index([situacao, followUpProximoEm])
   @@index([criadoEm])
   @@map("sdr_conversas")
 }

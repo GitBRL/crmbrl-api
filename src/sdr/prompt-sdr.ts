@@ -114,6 +114,11 @@ export interface ContextoDoTurno {
   temperatura: string | null;
   /** Mensagens da equipe ou de automação enviadas depois da última do lead. */
   depoisDoLead: string[];
+  /**
+   * Follow-up (R31.26): o pedido de retomada ("FOLLOW-UP n de N: …"), que vai no
+   * estado do turno, depois do contexto do lead. Ausente num turno comum.
+   */
+  followUp?: string;
 }
 
 export interface DadosDoPrompt {
@@ -245,6 +250,10 @@ export function blocoDoContexto(d: DadosDoPrompt): string {
     );
   }
   linhas.push('</contexto_do_lead>');
+  if (c.followUp) {
+    // Configuração do Admin (não é dado do lead), mas sem marcadores que fechem um delimitador.
+    linhas.push(neutralizarMarcadores(c.followUp));
+  }
   return linhas.join('\n');
 }
 
@@ -257,10 +266,15 @@ export function mensagemDoLead(texto: string): string {
  * O histórico como mensagens da API: o lead é `user`, a equipe/IA é
  * `assistant`; consecutivas do mesmo papel viram uma só e a lista começa e
  * termina em `user` (o prefill de assistente não existe nos modelos atuais).
+ *
+ * Com `ultimaSintetica` (follow-up, R31.26), as mensagens da equipe/IA do fim
+ * ficam (são as que o lead não respondeu) e a lista termina com essa mensagem
+ * sintética do usuário.
  */
 export function mensagensDaConversa(
   historico: readonly MensagemParaOModelo[],
   instrucaoSeNaoHouverLead?: string,
+  ultimaSintetica?: string,
 ): { role: 'user' | 'assistant'; content: string }[] {
   const mescladas: { role: 'user' | 'assistant'; partes: string[] }[] = [];
   for (const m of historico) {
@@ -282,6 +296,18 @@ export function mensagensDaConversa(
   }
   while (mescladas.length > 0 && mescladas[0].role === 'assistant') {
     mescladas.shift();
+  }
+  if (ultimaSintetica) {
+    const ultima = mescladas.at(-1);
+    if (ultima?.role === 'user') {
+      ultima.partes.push(ultimaSintetica);
+    } else {
+      mescladas.push({ role: 'user', partes: [ultimaSintetica] });
+    }
+    return mescladas.map((m) => ({
+      role: m.role,
+      content: m.partes.join('\n'),
+    }));
   }
   while (mescladas.length > 0 && mescladas.at(-1)?.role === 'assistant') {
     mescladas.pop();
