@@ -819,6 +819,19 @@ Cada cenário vira um teste automatizado contra um Postgres real.
 - **R12.17** **Desligamento (R7):** as conversas em aberto de quem sai vão para o mesmo
   destinatário dos outros itens, com o histórico, um aviso em cada conversa e uma
   notificação com o total.
+- **R12.19** **Começar pelo contato:** o botão de WhatsApp do contato (e do negócio, da
+  atividade e do quadro) busca a conversa em aberto dele no WhatsApp
+  (`GET /atendimento/conversas?contatoId=…&status=ABERTA&status=PENDENTE&tipoCanal=WHATSAPP&tipoCanal=WHATSAPP_OFICIAL`,
+  mais recente primeiro): se existe, abre essa; se não, começa uma pela rota da R12.16.
+  No WhatsApp oficial a primeira mensagem é um template aprovado (R28.4): a lista vem de
+  `GET /atendimento/canais/:id/templates`, no formato dos templates da conversa, com a
+  janela fechada e um aviso; canal que não usa templates devolve `suportado=false` e lista
+  vazia; canal inexistente, 404. Quem não usa o Atendimento não vê a lista (403). Contato
+  sem telefone: 422 (`sem_destino`); texto livre no oficial: 422 (`apenasTemplate`).
+  A janela oferece só os canais de WhatsApp ativos e conectados: `GET /atendimento/canais`
+  traz `conectado` (WhatsApp: número `CONECTADO` no gateway; oficial: sem erro registrado;
+  outros canais: `null`). A atividade traz o telefone do contato para o botão só aparecer
+  quando há para onde mandar.
 - **R12.18** **Métricas para o BI:** por período (padrão 30 dias, máximo 1 ano), geral,
   por fila, por canal e por pessoa — conversas novas, tempo da primeira resposta, tempo de
   resolução, cumprimento do SLA, satisfação (média e respostas), mensagens enviadas e

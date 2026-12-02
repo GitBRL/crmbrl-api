@@ -86,9 +86,17 @@ export class CanalDoAtendimentoDto {
 
   @ApiProperty({
     description:
-      'O módulo do canal está instalado nesta API (dá para enviar por ele).',
+      'O módulo do canal está instalado nesta API. Não diz se o número está conectado: veja `conectado`.',
   })
   disponivel: boolean;
+
+  @ApiProperty({
+    type: Boolean,
+    nullable: true,
+    description:
+      'WhatsApp: o número está conectado no gateway. WhatsApp oficial: sem erro na última conferência ou envio. Outros canais: `null`.',
+  })
+  conectado: boolean | null;
 
   @ApiPropertyOptional({
     nullable: true,

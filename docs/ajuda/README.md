@@ -35,6 +35,7 @@ Um artigo curto por tarefa, escrito a partir das telas e regras do CRM. Cada art
 ## atendimento
 - [Assumir, transferir, resolver e reabrir uma conversa](atendimento-assumir-transferir-resolver.md)
 - [Caixa de entrada do Atendimento e como as conversas chegam](atendimento-caixa-de-entrada.md)
+- [Conversar com o contato pelo WhatsApp a partir do contato, do negócio e da atividade](atendimento-conversar-pelo-contato.md)
 - [Configurar filas, SLA, horário, satisfação e respostas rápidas](atendimento-filas-sla-respostas-rapidas.md)
 - [Histórico de ligações: filtrar, buscar no que foi dito, ouvir e ler a transcrição](atendimento-historico-de-ligacoes.md)
 - [Ligações pelo WhatsApp: atender, ligar e pedir permissão ao cliente](atendimento-ligacoes.md)

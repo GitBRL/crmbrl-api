@@ -5,6 +5,7 @@ import {
   RegistroCanais,
   ROTULO_DO_TIPO_DE_CANAL,
 } from '../canais/registro-canais';
+import type { TemplatesDaConversaDto } from '../canais/templates-canal.dto';
 import { calcularAlteracoes } from '../comum/dados/sanitizar';
 import { ehDiretoria } from '../comum/dominio/papeis';
 import {
@@ -28,7 +29,10 @@ import type {
 import { lerHorario, situacaoDoHorario, validarHorario } from './horario';
 import { PERGUNTA_PADRAO_DA_PESQUISA } from './satisfacao';
 
-type CanalComFila = Canal & { filaPadrao: FilaAtendimento | null };
+type CanalComFila = Canal & {
+  filaPadrao: FilaAtendimento | null;
+  whatsappNumero: { status: string } | null;
+};
 
 const CAMPOS_AUDITADOS = [
   'filaPadraoId',
@@ -57,7 +61,10 @@ export class CanaisDoAtendimentoService {
     exigirAtendimento(usuario);
     const canais = await this.prisma.canal.findMany({
       where: { excluidoEm: null },
-      include: { filaPadrao: true },
+      include: {
+        filaPadrao: true,
+        whatsappNumero: { select: { status: true } },
+      },
       orderBy: [{ tipo: 'asc' }, { nome: 'asc' }, { id: 'asc' }],
     });
     const emAberto = await this.prisma.conversa.groupBy({
@@ -80,6 +87,49 @@ export class CanaisDoAtendimentoService {
     exigirAtendimento(usuario);
     const canal = await this.obter(id);
     return this.paraDto(usuario, canal, await this.emAberto(id));
+  }
+
+  /**
+   * Templates aprovados do canal para começar uma conversa (R12.19): mesmo
+   * formato dos da conversa, com a janela sempre fechada (conversa nova não tem
+   * janela). Canal que não trabalha com templates: `suportado: false`, lista vazia.
+   */
+  async templates(
+    usuario: UsuarioAutenticado,
+    id: string,
+  ): Promise<TemplatesDaConversaDto> {
+    exigirAtendimento(usuario);
+    const canal = await this.obter(id);
+    const adaptador = this.registro.buscar(canal.tipo);
+    if (!adaptador?.listarTemplates) {
+      return {
+        suportado: false,
+        janelaAberta: true,
+        janelaAte: null,
+        aviso: null,
+        sincronizadoEm: null,
+        itens: [],
+      };
+    }
+    const itens = await adaptador.listarTemplates(canal, {
+      somenteUsaveis: true,
+    });
+    const sincronizadoEm = itens.reduce<string | null>(
+      (maior, item) =>
+        maior === null || item.sincronizadoEm > maior
+          ? item.sincronizadoEm
+          : maior,
+      null,
+    );
+    return {
+      suportado: true,
+      janelaAberta: false,
+      janelaAte: null,
+      aviso:
+        'Conversa nova no WhatsApp oficial começa por um template aprovado pela Meta: escolha um dos modelos abaixo.',
+      sincronizadoEm,
+      itens,
+    };
   }
 
   async atualizar(
@@ -172,7 +222,10 @@ export class CanaisDoAtendimentoService {
   private async obter(id: string): Promise<CanalComFila> {
     const canal = await this.prisma.canal.findFirst({
       where: { id, excluidoEm: null },
-      include: { filaPadrao: true },
+      include: {
+        filaPadrao: true,
+        whatsappNumero: { select: { status: true } },
+      },
     });
     if (!canal) {
       throw new NaoEncontradoException('Canal não encontrado.');
@@ -203,6 +256,7 @@ export class CanaisDoAtendimentoService {
       nome: canal.nome,
       ativo: canal.ativo,
       disponivel: this.registro.buscar(canal.tipo) !== undefined,
+      conectado: conectadoParaEnviar(canal),
       filaPadrao: ResumoFilaDto.ouNulo(fila),
       horarioAtendimento: horario,
       situacaoHorario: {
@@ -220,4 +274,19 @@ export class CanaisDoAtendimentoService {
       podeEditar: ehDiretoria(usuario.papel),
     };
   }
+}
+
+/**
+ * O número está pronto para enviar? WhatsApp (Baileys): o número do gateway está `CONECTADO`.
+ * WhatsApp oficial: sem erro registrado na última conferência ou envio. Outros tipos: `null`
+ * (não há conexão a acompanhar).
+ */
+function conectadoParaEnviar(canal: CanalComFila): boolean | null {
+  if (canal.tipo === 'WHATSAPP') {
+    return canal.whatsappNumero?.status === 'CONECTADO';
+  }
+  if (canal.tipo === 'WHATSAPP_OFICIAL') {
+    return !canal.ultimoErro;
+  }
+  return null;
 }

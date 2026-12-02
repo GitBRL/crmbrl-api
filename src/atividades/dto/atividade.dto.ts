@@ -25,7 +25,7 @@ export const INCLUSOES_DA_ATIVIDADE = {
   criadoPor: RESUMO_DE_USUARIO,
   concluidaPor: RESUMO_DE_USUARIO,
   encaminhadaDe: RESUMO_DE_USUARIO,
-  contato: { select: { id: true, nome: true } },
+  contato: { select: { id: true, nome: true, telefone: true } },
   empresa: { select: { id: true, nome: true } },
   negocio: {
     select: { id: true, titulo: true, funilId: true, responsavelId: true },
@@ -76,6 +76,14 @@ export class ContatoResumoDto {
 
   @ApiProperty({ example: 'Maria Silva' })
   nome: string;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: '5561999990000',
+    description: 'E.164 só com dígitos (para ligar ou abrir o WhatsApp).',
+  })
+  telefone: string | null;
 }
 
 export class EmpresaResumoDto {
@@ -252,7 +260,11 @@ export class AtividadeDto {
       concluidaPor: resumoDoUsuario(atividade.concluidaPor),
       canceladaEm: iso(atividade.canceladaEm),
       contato: atividade.contato
-        ? { id: atividade.contato.id, nome: atividade.contato.nome }
+        ? {
+            id: atividade.contato.id,
+            nome: atividade.contato.nome,
+            telefone: atividade.contato.telefone,
+          }
         : null,
       empresa: atividade.empresa
         ? { id: atividade.empresa.id, nome: atividade.empresa.nome }
