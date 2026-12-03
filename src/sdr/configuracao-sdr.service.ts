@@ -49,6 +49,11 @@ import {
   validarFormatoDoTemplate,
 } from './follow-up';
 import {
+  type ConfiguracaoDeProspeccao,
+  lerConfiguracaoDeProspeccao,
+  validarConfiguracaoDeProspeccao,
+} from './prospeccao';
+import {
   ARTIGOS_DO_MODELO_DE_CAPTACAO,
   CRITERIOS_DO_MODELO_DE_CAPTACAO,
   PERSONA_DO_MODELO_DE_CAPTACAO,
@@ -83,6 +88,8 @@ export interface ConfiguracaoGeralSdr {
   regrasPassagem: RegrasDePassagem;
   /** Follow-up (R31.26). */
   followUp: ConfiguracaoDeFollowUp;
+  /** Prospecção pela IA (R31.27): limite diário por canal e dias entre prospecções do mesmo contato. */
+  prospeccao: ConfiguracaoDeProspeccao;
   baseVersao: number;
   atualizadoEm: string;
 }
@@ -140,6 +147,8 @@ export interface ConfiguracaoParaOMotor {
   criterios: CriterioDoMotor[];
   artigos: Pick<SdrArtigo, 'id' | 'titulo' | 'conteudo'>[];
   followUp: ConfiguracaoDeFollowUp;
+  /** Prospecção pela IA (R31.27). */
+  prospeccao: ConfiguracaoDeProspeccao;
 }
 
 function iso(data: Date): string {
@@ -193,6 +202,7 @@ function geralDe(c: SdrConfiguracao): ConfiguracaoGeralSdr {
     faixaMorno: c.faixaMorno,
     regrasPassagem: lerRegras(c.regrasPassagem),
     followUp: lerFollowUp(c.followUp),
+    prospeccao: lerConfiguracaoDeProspeccao(c.prospeccao),
     baseVersao: c.baseVersao,
     atualizadoEm: iso(c.atualizadoEm),
   };
@@ -397,7 +407,7 @@ export class ConfiguracaoSdrService {
       const antes = await tx.sdrConfiguracao.findUniqueOrThrow({
         where: { chave: CHAVE_DA_CONFIGURACAO },
       });
-      const { regrasPassagem, followUp, ...simples } = dto;
+      const { regrasPassagem, followUp, prospeccao, ...simples } = dto;
       const regras = regrasPassagem
         ? { ...lerRegras(antes.regrasPassagem), ...definidos(regrasPassagem) }
         : undefined;
@@ -408,6 +418,17 @@ export class ConfiguracaoSdrService {
           throw followUpInvalido(lido.erros);
         }
         novoFollowUp = lido.followUp;
+      }
+      let novaProspeccao: ConfiguracaoDeProspeccao | undefined;
+      if (prospeccao !== undefined) {
+        const lido = validarConfiguracaoDeProspeccao(
+          prospeccao,
+          lerConfiguracaoDeProspeccao(antes.prospeccao),
+        );
+        if (lido.erros) {
+          throw followUpInvalido(lido.erros);
+        }
+        novaProspeccao = lido.prospeccao;
       }
       const quente = dto.faixaQuente ?? antes.faixaQuente;
       const morno = dto.faixaMorno ?? antes.faixaMorno;
@@ -425,6 +446,11 @@ export class ConfiguracaoSdrService {
         ...(novoFollowUp
           ? { followUp: novoFollowUp as unknown as Prisma.InputJsonObject }
           : {}),
+        ...(novaProspeccao
+          ? {
+              prospeccao: novaProspeccao as unknown as Prisma.InputJsonObject,
+            }
+          : {}),
         atualizadoPorId: usuario.id,
       };
       const depois = await tx.sdrConfiguracao.update({
@@ -436,11 +462,13 @@ export class ConfiguracaoSdrService {
           ...antes,
           regrasPassagem: lerRegras(antes.regrasPassagem),
           followUp: lerFollowUp(antes.followUp),
+          prospeccao: lerConfiguracaoDeProspeccao(antes.prospeccao),
         },
         {
           ...depois,
           regrasPassagem: lerRegras(depois.regrasPassagem),
           followUp: lerFollowUp(depois.followUp),
+          prospeccao: lerConfiguracaoDeProspeccao(depois.prospeccao),
         },
         [
           'nomeAssistente',
@@ -459,6 +487,7 @@ export class ConfiguracaoSdrService {
           'faixaMorno',
           'regrasPassagem',
           'followUp',
+          'prospeccao',
         ],
       );
       if (alteracoes.followUp) {
@@ -1289,6 +1318,7 @@ export class ConfiguracaoSdrService {
       criterios: criterios.map(criterioParaOMotor),
       artigos,
       followUp: lerFollowUp(config.followUp),
+      prospeccao: lerConfiguracaoDeProspeccao(config.prospeccao),
     };
   }
 }

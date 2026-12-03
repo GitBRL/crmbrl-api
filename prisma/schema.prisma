@@ -584,6 +584,9 @@ model Contato {
   ligacoes            Ligacao[]
   permissoesDeLigacao PermissaoDeLigacao[]
 
+  // G6: prospecção pela IA (R31.27)
+  prospeccoesSdr SdrProspeccaoContato[]
+
   @@unique([email], map: "contatos_email_ativo_key", where: raw("(email IS NOT NULL) AND (excluido_em IS NULL)"))
   @@unique([telefone], map: "contatos_telefone_ativo_key", where: raw("(telefone IS NOT NULL) AND (excluido_em IS NULL)"))
   @@index([responsavelId])
@@ -1689,6 +1692,8 @@ model Canal {
   // Onda B
   campanhas            CampanhaCanal[]           @relation("CampanhaCanalCanal")
   destinatarios        CampanhaDestinatario[]    @relation("CampanhaDestinatarioCanal")
+  /// G6: prospecções pela IA (R31.27) neste canal.
+  prospeccoesSdr       SdrProspeccao[]
 
   @@unique([tipo, idExterno], map: "canais_tipo_id_externo_ativo_key", where: raw("((id_externo IS NOT NULL) AND (excluido_em IS NULL))"))
   @@index([tipo, ativo])
@@ -3976,6 +3981,9 @@ model SdrConfiguracao {
   /// Follow-up (R31.26): `{ ativo, tentativas: [{ esperaMinutos, modo: IA|TEXTO, instrucao?, texto? }],
   /// horario: { tipo: QUALQUER|CANAL|PROPRIO, janela? }, aoTerminar: { esperaMinutos, acao } }`. Desligado por padrão.
   followUp                  Json      @default("{\"ativo\": false, \"horario\": {\"tipo\": \"PROPRIO\", \"janela\": {\"dias\": {\"1\": [{\"fim\": \"20:00\", \"inicio\": \"08:00\"}], \"2\": [{\"fim\": \"20:00\", \"inicio\": \"08:00\"}], \"3\": [{\"fim\": \"20:00\", \"inicio\": \"08:00\"}], \"4\": [{\"fim\": \"20:00\", \"inicio\": \"08:00\"}], \"5\": [{\"fim\": \"20:00\", \"inicio\": \"08:00\"}], \"6\": [{\"fim\": \"14:00\", \"inicio\": \"08:00\"}]}, \"fusoHorario\": \"America/Sao_Paulo\"}}, \"aoTerminar\": {\"acao\": \"ENCERRAR\", \"esperaMinutos\": 1440}, \"tentativas\": [{\"modo\": \"IA\", \"instrucao\": \"Retome a conversa de forma leve, lembrando o último assunto, e faça uma pergunta simples.\", \"esperaMinutos\": 60}, {\"modo\": \"IA\", \"instrucao\": \"Pergunte se ficou alguma dúvida e ofereça ajuda com o próximo passo, sem pressionar.\", \"esperaMinutos\": 1440}, {\"modo\": \"TEXTO\", \"texto\": \"Oi, {{contato.primeiroNome}}! Vou encerrar nosso atendimento por aqui, mas é só me chamar quando quiser continuar.\", \"esperaMinutos\": 4320}]}") @map("follow_up")
+  /// Prospecção pela IA (R31.27): `{ limiteDiarioPorCanal, intervaloMinimoDias }` — envios por dia em cada
+  /// canal, somando todas as prospecções, e os dias mínimos entre duas prospecções do mesmo contato.
+  prospeccao                Json      @default("{\"limiteDiarioPorCanal\": 60, \"intervaloMinimoDias\": 30}")
   /// Sobe a cada mudança na base de conhecimento (vai no registro de cada decisão).
   baseVersao                Int       @default(1) @map("base_versao")
   /// Avisos ao Admin já enviados por mês: `{ "2026-11": { "80": true, "100": true } }`.
@@ -4075,8 +4083,10 @@ model SdrConversa {
   situacao           SituacaoSdr     @default(ATIVA)
   /// Modo do canal quando a IA assumiu (`AUTOMATICO` ou `SUGESTAO`).
   modo               ModoSdr
-  /// `novo` (conversa nova), `fluxo` (chamada pelo chatbot) ou `devolvida`.
+  /// `novo` (conversa nova), `fluxo` (chamada pelo chatbot), `devolvida` ou `prospeccao` (a IA iniciou, R31.27).
   origem             String          @default("novo")
+  /// Prospecção que abriu a conversa (R31.27); nulo nas outras origens.
+  prospeccaoId       String?         @map("prospeccao_id") @db.Uuid
   nota               Int?
   temperatura        TemperaturaSdr?
   /// Resumo atual da conversa para quem assumir.
@@ -4113,6 +4123,7 @@ model SdrConversa {
   @@index([situacao])
   @@index([situacao, followUpProximoEm])
   @@index([criadoEm])
+  @@index([prospeccaoId])
   @@map("sdr_conversas")
 }
 
@@ -4197,6 +4208,118 @@ model SdrSugestao {
 
   @@index([conversaId, status])
   @@map("sdr_sugestoes")
+}
+
+/// Situação de uma prospecção pela IA (R31.27).
+enum StatusProspeccaoSdr {
+  /// Criada com `inicioEm` no futuro: a varredura começa na hora.
+  AGENDADA
+  EM_ANDAMENTO
+  /// Pausada por uma pessoa ou pelo sistema (orçamento, canal fora do ar, IA indisponível).
+  PAUSADA
+  /// Não sobrou contato pendente.
+  CONCLUIDA
+  CANCELADA
+
+  @@map("status_prospeccao_sdr")
+}
+
+/// Situação de cada contato de uma prospecção (R31.27).
+enum StatusItemProspeccaoSdr {
+  PENDENTE
+  /// Reivindicado por um envio em curso (volta a `PENDENTE` se o envio não chegar ao fim).
+  ENVIANDO
+  ENVIADO
+  /// Não pode ser prospectado (código em `motivo`).
+  IGNORADO
+  FALHOU
+  CANCELADO
+
+  @@map("status_item_prospeccao_sdr")
+}
+
+/// Como sai a primeira mensagem: a IA escreve (WhatsApp) ou um template aprovado (WhatsApp oficial).
+enum AberturaProspeccaoSdr {
+  IA
+  TEMPLATE
+
+  @@map("abertura_prospeccao_sdr")
+}
+
+/// Prospecção pela IA (R31.27): o SDR inicia a conversa com contatos da base, um a um (individual) ou em lote.
+model SdrProspeccao {
+  id                      String                @id @default(uuid()) @db.Uuid
+  nome                    String
+  canalId                 String                @map("canal_id") @db.Uuid
+  canal                   Canal                 @relation(fields: [canalId], references: [id], onDelete: Restrict)
+  /// O que a IA quer com o contato ("Convidar para o Salus de 18/12").
+  objetivo                String
+  abertura                AberturaProspeccaoSdr
+  /// Só na abertura por template: `{ nome, idioma, variaveis?: { corpo: string[] } }`.
+  template                Json?
+  /// `CONTATOS` (lista), `SEGMENTO` ou `INDIVIDUAL` (o botão do contato ou do negócio).
+  tipoPublico             String                @default("CONTATOS") @map("tipo_publico")
+  segmento                Json?
+  /// Envios por dia nesta prospecção (1 a 500).
+  limitePorDia            Int                   @default(40) @map("limite_por_dia")
+  intervaloMinimoSegundos Int                   @default(120) @map("intervalo_minimo_segundos")
+  intervaloMaximoSegundos Int                   @default(300) @map("intervalo_maximo_segundos")
+  /// Horário de envio no formato de `canais.horario_atendimento`.
+  horario                 Json
+  status                  StatusProspeccaoSdr   @default(EM_ANDAMENTO)
+  /// Área de quem criou (líderes veem as da área); nula = Admin.
+  area                    String?
+  criadoPorId             String?               @map("criado_por_id") @db.Uuid
+  inicioEm                DateTime?             @map("inicio_em") @db.Timestamptz(3)
+  /// Quando a varredura pode enviar de novo (intervalo, horário, limite do dia); nulo = já.
+  proximoEnvioEm          DateTime?             @map("proximo_envio_em") @db.Timestamptz(3)
+  pausadaEm               DateTime?             @map("pausada_em") @db.Timestamptz(3)
+  pausaMotivo             String?               @map("pausa_motivo")
+  concluidaEm             DateTime?             @map("concluida_em") @db.Timestamptz(3)
+  canceladaEm             DateTime?             @map("cancelada_em") @db.Timestamptz(3)
+  total                   Int                   @default(0)
+  criadoEm                DateTime              @default(now()) @map("criado_em") @db.Timestamptz(3)
+  atualizadoEm            DateTime              @updatedAt @map("atualizado_em") @db.Timestamptz(3)
+
+  itens SdrProspeccaoContato[]
+
+  @@index([status, proximoEnvioEm])
+  @@index([area])
+  @@index([criadoPorId])
+  @@index([criadoEm])
+  @@map("sdr_prospeccoes")
+}
+
+/// Um contato de uma prospecção (R31.27). Nunca dois do mesmo contato na mesma prospecção.
+model SdrProspeccaoContato {
+  id                 String                  @id @default(uuid()) @db.Uuid
+  prospeccaoId       String                  @map("prospeccao_id") @db.Uuid
+  prospeccao         SdrProspeccao           @relation(fields: [prospeccaoId], references: [id], onDelete: Cascade)
+  contatoId          String                  @map("contato_id") @db.Uuid
+  contato            Contato                 @relation(fields: [contatoId], references: [id], onDelete: Restrict)
+  ordem              Int                     @default(0)
+  status             StatusItemProspeccaoSdr @default(PENDENTE)
+  /// Código do motivo (`sem_telefone`, `opt_out`, `negocio_aberto`…) ou da falha.
+  motivo             String?
+  /// Texto em português da falha (sem dados do contato).
+  detalhe            String?
+  /// Tentativas de envio que falharam (falha passageira da IA).
+  tentativas         Int                     @default(0)
+  /// Quando o envio em curso reivindicou o item (identifica o dono da reivindicação).
+  reivindicadoEm     DateTime?               @map("reivindicado_em") @db.Timestamptz(3)
+  proximaTentativaEm DateTime?               @map("proxima_tentativa_em") @db.Timestamptz(3)
+  enviadoEm          DateTime?               @map("enviado_em") @db.Timestamptz(3)
+  conversaId         String?                 @map("conversa_id") @db.Uuid
+  mensagemId         String?                 @map("mensagem_id") @db.Uuid
+  criadoEm           DateTime                @default(now()) @map("criado_em") @db.Timestamptz(3)
+  atualizadoEm       DateTime                @updatedAt @map("atualizado_em") @db.Timestamptz(3)
+
+  @@unique([prospeccaoId, contatoId])
+  @@index([prospeccaoId, status, ordem])
+  @@index([contatoId, status, enviadoEm])
+  @@index([status, enviadoEm])
+  @@index([status, reivindicadoEm])
+  @@map("sdr_prospeccoes_contatos")
 }
 
 // ---------------------------------------------------------------------------

@@ -590,6 +590,49 @@ describe('WhatsApp — gateway: conexão e proteções (e2e)', () => {
       expect(sessao.enviados).toHaveLength(2); // 31 enviados < 72 do dia 1
     });
 
+    it('cenário 453 — R31.27 — prazo da abertura da prospecção: passado o prazo (ou no limite do dia com o prazo hoje), FALHOU em vez de adiar para a madrugada', async () => {
+      const { numero } = await numeroConectado({ limiteDiario: 30 });
+      await gateway.prisma.whatsappNumero.update({
+        where: { id: numero.id },
+        data: { aquecimentoDias: 0 },
+      });
+      const agora = new Date(gateway.relogio.agora());
+      await gateway.prisma.whatsappEnvioDiario.create({
+        data: {
+          numeroId: numero.id,
+          dia: dataDoDia(diaEmSaoPaulo(agora)),
+          enviados: 30,
+        },
+      });
+      const prazoHoje = new Date(agora.getTime() + 60 * 60_000).toISOString();
+      // No limite do dia, com o prazo antes de amanhã: falha na hora, nada fica para a madrugada.
+      const ativa = await pedidoDe(numero, { respostaAoContato: false });
+      await gateway.processar({ ...ativa, naoEnviarDepoisDe: prazoHoje });
+      expect(await gateway.envios(numero.id)).toHaveLength(0);
+      expect(await statusPublicados()).toEqual([
+        expect.objectContaining({
+          status: 'FALHOU',
+          erro: 'O número chegou ao limite de 30 envios hoje e o horário de envio acabou: a mensagem não foi enviada.',
+        }),
+      ]);
+      // Prazo vencido (o job voltou depois de uma pausa ou de uma queda): falha sem enviar.
+      const vencida = await pedidoDe(numero, { telefone: '5511944441111' });
+      await gateway.processar({
+        ...vencida,
+        naoEnviarDepoisDe: new Date(agora.getTime() - 1_000).toISOString(),
+      });
+      const sessao = gateway.transporte.sessao(numero.id);
+      expect(sessao.enviados).toHaveLength(0);
+      expect((await statusPublicados()).at(-1)).toMatchObject({
+        status: 'FALHOU',
+        erro: expect.stringContaining('Passou do horário de envio'),
+      });
+      // Dentro do prazo, sai normalmente.
+      const dentro = await pedidoDe(numero, { telefone: '5511944442222' });
+      await gateway.processar({ ...dentro, naoEnviarDepoisDe: prazoHoje });
+      expect(sessao.enviados).toHaveLength(1);
+    });
+
     it('número pausado: o envio volta para a fila a cada 5 min e, depois de 24 h, falha', async () => {
       const { numero } = await numeroConectado({ pausadoEm: new Date() });
       await gateway.prisma.whatsappNumero.update({

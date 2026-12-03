@@ -6,6 +6,7 @@ import {
 } from '../canais/registro-canais';
 import { EventosDominioService } from '../eventos/eventos-dominio.service';
 import { FilaService, type Trabalho } from '../fila/fila.service';
+import { GanchosDoAtendimento } from './ganchos-do-atendimento';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   ESPERA_ENTRE_ENVIOS_SEGUNDOS,
@@ -44,6 +45,7 @@ export class EnvioDoAtendimento implements OnModuleInit {
     private readonly registro: RegistroCanais,
     private readonly motor: MotorDoAtendimento,
     private readonly eventos: EventosDominioService,
+    private readonly ganchos: GanchosDoAtendimento,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -175,6 +177,11 @@ export class EnvioDoAtendimento implements OnModuleInit {
         await this.motor.emitirStatus(tx, {
           id: mensagemId,
           conversaId: mensagem.conversaId,
+          status: 'FALHOU',
+          erro: motivo,
+        });
+        await this.ganchos.aoFalharSaida(tx, {
+          ...mensagem,
           status: 'FALHOU',
           erro: motivo,
         });

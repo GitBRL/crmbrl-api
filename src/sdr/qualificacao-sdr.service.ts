@@ -394,6 +394,9 @@ export class QualificacaoSdrService {
       canalTipo: conversa.canal.tipo,
       canalNome: conversa.canal.nome,
       modo: estado.modo,
+      // Como a IA chegou ao lead: `novo`, `fluxo`, `devolvida` ou `prospeccao` (R31.27).
+      origem: estado.origem,
+      prospeccaoId: estado.prospeccaoId ?? null,
       nota: dados.nota,
       temperatura: dados.temperatura,
       criterios: criterios

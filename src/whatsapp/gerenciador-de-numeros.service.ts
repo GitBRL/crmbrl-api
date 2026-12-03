@@ -857,6 +857,22 @@ export class GerenciadorDeNumeros
       return;
     }
 
+    // Prazo da mensagem (a abertura da prospecção, R31.27): passado, não sai mais —
+    // falha em vez de seguir adiada (limite do dia, pausa, reconexão).
+    const prazo = pedido.naoEnviarDepoisDe
+      ? Date.parse(pedido.naoEnviarDepoisDe)
+      : null;
+    if (
+      prazo !== null &&
+      !Number.isNaN(prazo) &&
+      this.relogio.agora() > prazo
+    ) {
+      await falhar(
+        'Passou do horário de envio: a mensagem não foi enviada (o número ficou no limite do dia, pausado ou desconectado).',
+      );
+      return;
+    }
+
     const agoraEspera = this.relogio.agora();
     const esperaDesde = pedido.esperaDesde
       ? Date.parse(pedido.esperaDesde)
@@ -931,6 +947,17 @@ export class GerenciadorDeNumeros
       const enviadosHoje = await this.enviadosNoDia(numero.id, agora);
       const limite = limiteDoDia(numero, agora);
       if (enviadosHoje >= limite) {
+        if (
+          prazo !== null &&
+          !Number.isNaN(prazo) &&
+          inicioDoProximoDia(agora).getTime() > prazo
+        ) {
+          // Amanhã já passou do prazo: não fica para a madrugada.
+          await falhar(
+            `O número chegou ao limite de ${limite} envios hoje e o horário de envio acabou: a mensagem não foi enviada.`,
+          );
+          return;
+        }
         await this.adiarParaAmanha(pedido, agora, limite);
         return;
       }

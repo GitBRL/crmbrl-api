@@ -55,7 +55,7 @@ const CARTOES: readonly DefinicaoDeCartao[] = [
     rotulo: 'Primeira resposta da IA (média)',
     unidade: 'segundos',
     melhorQuando: 'menor',
-    dica: 'Tempo médio entre o início da conversa e a primeira resposta da IA, nas conversas atendidas no modo automático.',
+    dica: 'Tempo médio entre o início da conversa e a primeira resposta da IA, nas conversas atendidas no modo automático (as que a IA começou, pela prospecção, ficam de fora).',
   },
   {
     chave: 'primeiraRespostaMediana',
@@ -93,6 +93,27 @@ const CARTOES: readonly DefinicaoDeCartao[] = [
     dica: 'Conversas em que o lead escreveu depois de um follow-up enviado no período.',
   },
   {
+    chave: 'prospectados',
+    rotulo: 'Contatos prospectados',
+    unidade: 'numero',
+    melhorQuando: null,
+    dica: 'Contatos a quem a IA mandou a primeira mensagem numa prospecção, no período (R31.27).',
+  },
+  {
+    chave: 'responderamProspeccao',
+    rotulo: 'Responderam à prospecção',
+    unidade: 'numero',
+    melhorQuando: 'maior',
+    dica: 'Dos prospectados no período, os que escreveram depois da primeira mensagem da IA.',
+  },
+  {
+    chave: 'qualificadosProspeccao',
+    rotulo: 'Qualificados pela prospecção',
+    unidade: 'numero',
+    melhorQuando: 'maior',
+    dica: 'Dos prospectados no período, os que a IA já qualificou e passou ao Comercial.',
+  },
+  {
     chave: 'emAtendimento',
     rotulo: 'IA atendendo agora',
     unidade: 'numero',
@@ -104,7 +125,7 @@ const CARTOES: readonly DefinicaoDeCartao[] = [
     rotulo: 'Tokens gastos',
     unidade: 'numero',
     melhorQuando: 'menor',
-    dica: 'Tokens de entrada, saída e cache gastos pela IA no período (o simulador não conta). Só Admin e C-level veem.',
+    dica: 'Tokens de entrada, saída e cache gastos pela IA no período (o simulador não conta; sem filtro, entram as aberturas de prospecção descartadas ou com falha). Só Admin e C-level veem.',
   },
   {
     chave: 'tokensPorConversa',
@@ -179,8 +200,9 @@ function totalDeTokens(l: LinhaDeEventos | Contagens): number {
 /**
  * Painel SDR com IA (R20, R31.22): conversas atendidas, qualificadas,
  * desqualificadas e passadas para a equipe (por motivo), primeira resposta da
- * IA, conversão para o Comercial, follow-ups enviados e respondidos (R31.26) e
- * custo em tokens, por canal e por dia.
+ * IA, conversão para o Comercial, follow-ups enviados e respondidos (R31.26),
+ * prospecção pela IA (R31.27: prospectados, responderam, qualificados e a
+ * tabela por prospecção) e custo em tokens, por canal e por dia.
  * Visibilidade: a das conversas (R12) — como o Atendimento, o Marketing não vê o
  * painel. O custo em tokens só aparece para Admin e C-level.
  *
@@ -198,8 +220,14 @@ export class PainelSdrService {
   ): Promise<ConteudoDoPainel> {
     const base = this.condicoes(usuario, filtro);
     const custo = ehDiretoria(usuario.papel);
+    const semConversa =
+      custo &&
+      !filtro.area &&
+      !filtro.canalId &&
+      !filtro.filaId &&
+      filtro.pessoas === null;
     const [atual, agora] = await Promise.all([
-      this.valoresDoPeriodo(base, filtro.de, filtro.ate),
+      this.valoresDoPeriodo(base, filtro.de, filtro.ate, semConversa),
       this.valoresDeAgora(base),
     ]);
     const anterior =
@@ -208,22 +236,36 @@ export class PainelSdrService {
             base,
             filtro.anteriorDe,
             filtro.anteriorAte,
+            semConversa,
           )
         : null;
-    const [porCanal, porDia, passagensPorMotivo] = await Promise.all([
-      this.porCanal(base, filtro, custo),
-      this.porDia(base, filtro, custo),
-      this.passagensPorMotivo(base, filtro),
-    ]);
+    const [porCanal, porDia, passagensPorMotivo, prospeccoes] =
+      await Promise.all([
+        this.porCanal(base, filtro, custo),
+        this.porDia(base, filtro, custo),
+        this.passagensPorMotivo(base, filtro),
+        this.prospeccoes(base, filtro.de, filtro.ate),
+      ]);
+    const prospeccoesAntes =
+      filtro.anteriorDe && filtro.anteriorAte
+        ? await this.prospeccoes(base, filtro.anteriorDe, filtro.anteriorAte)
+        : null;
     const cartoes = montarCartoes(
       CARTOES,
-      { ...atual, ...agora },
-      anterior,
+      { ...atual, ...agora, ...totaisDaProspeccao(prospeccoes) },
+      anterior && prospeccoesAntes
+        ? { ...anterior, ...totaisDaProspeccao(prospeccoesAntes) }
+        : anterior,
       DE_AGORA,
     ).filter((c) => custo || !SO_DIRETORIA.has(c.chave));
     return {
       cartoes,
-      tabelas: { porCanal, porDia, passagensPorMotivo },
+      tabelas: {
+        porCanal,
+        porDia,
+        passagensPorMotivo,
+        porProspeccao: this.porProspeccao(prospeccoes),
+      },
       meta: { custoEmTokens: custo },
     };
   }
@@ -278,11 +320,13 @@ export class PainelSdrService {
     ate: Date,
   ): Promise<LinhaDeAtendidas[]> {
     const tempo = Prisma.sql`extract(epoch FROM s.primeira_resposta_em - c.criado_em)`;
+    // A conversa que a IA começou (prospecção, R31.27) não tem "primeira resposta": o contato não esperava.
+    const comPrimeiraResposta = Prisma.sql`s.primeira_resposta_em IS NOT NULL AND s.origem <> 'prospeccao'`;
     return this.prisma.$queryRaw<LinhaDeAtendidas[]>(Prisma.sql`
       SELECT ${chave} AS chave,
         (count(*))::int AS atendidas,
-        (avg(${tempo}) FILTER (WHERE s.primeira_resposta_em IS NOT NULL))::float AS primeira_media,
-        (percentile_cont(0.5) WITHIN GROUP (ORDER BY ${tempo}) FILTER (WHERE s.primeira_resposta_em IS NOT NULL))::float AS primeira_mediana
+        (avg(${tempo}) FILTER (WHERE ${comPrimeiraResposta}))::float AS primeira_media,
+        (percentile_cont(0.5) WITHIN GROUP (ORDER BY ${tempo}) FILTER (WHERE ${comPrimeiraResposta}))::float AS primeira_mediana
       FROM sdr_conversas s
         JOIN conversas c ON c.id = s.conversa_id
         LEFT JOIN filas_atendimento f ON f.id = c.fila_id
@@ -290,16 +334,46 @@ export class PainelSdrService {
       GROUP BY 1`);
   }
 
+  /**
+   * Os cartões do período. `semConversa`: soma aos tokens os das decisões sem
+   * conversa (aberturas da prospecção descartadas ou com falha, R31.27) — só no
+   * painel sem filtro de área, pessoa, canal ou fila (elas não têm nenhum deles).
+   */
   private async valoresDoPeriodo(
     base: Prisma.Sql,
     de: Date,
     ate: Date,
+    semConversa = false,
   ): Promise<Valores> {
-    const [[e], [a]] = await Promise.all([
+    const [[e], [a], [sem]] = await Promise.all([
       this.eventos(Prisma.sql`NULL::uuid`, base, de, ate),
       this.atendidas(Prisma.sql`NULL::uuid`, base, de, ate),
+      semConversa
+        ? this.prisma.$queryRaw<
+            {
+              tokens_entrada: number;
+              tokens_saida: number;
+              tokens_cache_leitura: number;
+              tokens_cache_escrita: number;
+            }[]
+          >(Prisma.sql`
+            SELECT (coalesce(sum(d.tokens_entrada), 0))::int AS tokens_entrada,
+              (coalesce(sum(d.tokens_saida), 0))::int AS tokens_saida,
+              (coalesce(sum(d.tokens_cache_leitura), 0))::int AS tokens_cache_leitura,
+              (coalesce(sum(d.tokens_cache_escrita), 0))::int AS tokens_cache_escrita
+            FROM sdr_decisoes d
+            WHERE d.conversa_id IS NULL AND d.simulador = false
+              AND d.criado_em >= ${de} AND d.criado_em < ${ate}`)
+        : Promise.resolve([undefined]),
     ]);
-    return valores({ ...SEM_EVENTOS, ...SEM_ATENDIDAS, ...e, ...a });
+    const linha = { ...SEM_EVENTOS, ...SEM_ATENDIDAS, ...e, ...a };
+    if (sem) {
+      linha.tokens_entrada += sem.tokens_entrada;
+      linha.tokens_saida += sem.tokens_saida;
+      linha.tokens_cache_leitura += sem.tokens_cache_leitura;
+      linha.tokens_cache_escrita += sem.tokens_cache_escrita;
+    }
+    return valores(linha);
   }
 
   private async valoresDeAgora(base: Prisma.Sql): Promise<Valores> {
@@ -468,6 +542,68 @@ export class PainelSdrService {
     );
   }
 
+  /**
+   * Prospecção pela IA (R31.27), por prospecção: os contatos a quem a IA mandou a
+   * primeira mensagem no período (nas conversas que a pessoa vê), os que
+   * escreveram depois dela e os que a IA já qualificou.
+   */
+  private prospeccoes(
+    base: Prisma.Sql,
+    de: Date,
+    ate: Date,
+  ): Promise<LinhaDeProspeccao[]> {
+    return this.prisma.$queryRaw<LinhaDeProspeccao[]>(Prisma.sql`
+      SELECT p.id, p.nome,
+        count(*)::int AS enviados,
+        (count(*) FILTER (WHERE EXISTS (
+           SELECT 1 FROM mensagens m
+            WHERE m.conversa_id = i.conversa_id
+              AND m.direcao::text = 'ENTRADA'
+              AND m.tipo::text <> 'REACAO'
+              AND m.excluida_em IS NULL
+              AND m.criado_em > i.enviado_em)))::int AS responderam,
+        (count(*) FILTER (WHERE s.qualificada_em IS NOT NULL))::int AS qualificados
+      FROM sdr_prospeccoes_contatos i
+        JOIN sdr_prospeccoes p ON p.id = i.prospeccao_id
+        JOIN conversas c ON c.id = i.conversa_id
+        LEFT JOIN filas_atendimento f ON f.id = c.fila_id
+        LEFT JOIN sdr_conversas s ON s.conversa_id = i.conversa_id AND s.prospeccao_id = i.prospeccao_id
+      WHERE i.status = 'ENVIADO'::status_item_prospeccao_sdr
+        AND i.enviado_em >= ${de} AND i.enviado_em < ${ate}
+        AND ${base}
+      GROUP BY p.id, p.nome`);
+  }
+
+  private porProspeccao(linhas: readonly LinhaDeProspeccao[]): TabelaBi {
+    return tabela(
+      'porProspeccao',
+      'Prospecção pela IA',
+      'Por prospecção: contatos a quem a IA mandou a primeira mensagem no período, os que responderam e os que a IA já qualificou.',
+      [
+        ['id', 'Prospecção', 'id'],
+        ['nome', 'Prospecção', 'texto'],
+        ['enviados', 'Prospectados', 'numero'],
+        ['responderam', 'Responderam', 'numero'],
+        ['qualificados', 'Qualificados', 'numero'],
+        ['taxaDeResposta', 'Taxa de resposta', 'percentual'],
+      ],
+      linhas
+        .map((l): Record<string, CelulaBi> => ({
+          id: l.id,
+          nome: l.nome,
+          enviados: l.enviados,
+          responderam: l.responderam,
+          qualificados: l.qualificados,
+          taxaDeResposta: percentual(l.responderam, l.enviados),
+        }))
+        .sort(
+          (a, b) =>
+            Number(b.enviados) - Number(a.enviados) ||
+            String(a.nome).localeCompare(String(b.nome), 'pt-BR'),
+        ),
+    );
+  }
+
   private async passagensPorMotivo(
     base: Prisma.Sql,
     filtro: FiltroResolvido,
@@ -509,6 +645,22 @@ export class PainelSdrService {
         ),
     );
   }
+}
+
+interface LinhaDeProspeccao {
+  id: string;
+  nome: string;
+  enviados: number;
+  responderam: number;
+  qualificados: number;
+}
+
+function totaisDaProspeccao(linhas: readonly LinhaDeProspeccao[]): Valores {
+  return {
+    prospectados: linhas.reduce((s, l) => s + l.enviados, 0),
+    responderamProspeccao: linhas.reduce((s, l) => s + l.responderam, 0),
+    qualificadosProspeccao: linhas.reduce((s, l) => s + l.qualificados, 0),
+  };
 }
 
 function valores(

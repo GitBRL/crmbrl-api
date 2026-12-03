@@ -166,6 +166,8 @@ export const TIPOS_NOTIFICACAO_SDR = {
   ORCAMENTO: 'sdr.orcamento',
   /** Admin: a IA não consegue responder (chave recusada). */
   FALHA: 'sdr.falha',
+  /** Quem criou: a prospecção pela IA foi pausada pelo sistema (orçamento, canal, template, IA). */
+  PROSPECCAO_PAUSADA: 'sdr.prospeccao_pausada',
 } as const;
 
 /** Eventos de domínio do SDR (outbox; usados também pelas automações e webhooks da G3). */

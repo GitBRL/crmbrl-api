@@ -518,6 +518,33 @@ export function proximoEnvio(
   return new Date(situacao.proximaAbertura.getTime() + variacaoMs);
 }
 
+/**
+ * O agendamento quando a IA envia no automático e a conversa segue com ela
+ * (R31.26): a 1ª tentativa, ajustada ao horário; desligado, nada agendado. Vale
+ * para a resposta comum, a apresentação do fluxo e a abertura da prospecção
+ * (R31.27).
+ */
+export function agendamentoInicialDoFollowUp(
+  followUp: ConfiguracaoDeFollowUp,
+  horarioDoCanal: unknown,
+  agora: Date = new Date(),
+  variacaoMs: number = variacaoNaAbertura(),
+): { followUpEnviados: number; followUpProximoEm: Date | null } {
+  const primeira = followUp.tentativas[0];
+  if (!followUp.ativo || !primeira) {
+    return { followUpEnviados: 0, followUpProximoEm: null };
+  }
+  return {
+    followUpEnviados: 0,
+    followUpProximoEm: proximoEnvio(
+      agora,
+      primeira.esperaMinutos,
+      horarioDoFollowUp(followUp, horarioDoCanal),
+      variacaoMs,
+    ),
+  };
+}
+
 /** Pode enviar agora? Se não, quando (a próxima abertura). */
 export function podeEnviarAgora(
   horario: HorarioDeAtendimento | null,

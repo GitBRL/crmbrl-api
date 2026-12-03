@@ -10,6 +10,8 @@ import { FunisModule } from '../funis/funis.module';
 import { ConfiguracaoSdrService } from './configuracao-sdr.service';
 import { ConversasSdrService } from './conversas-sdr.service';
 import { EfeitosSdrService } from './efeitos-sdr.service';
+import { ElegibilidadeDaProspeccao } from './elegibilidade-prospeccao.service';
+import { EnvioDeProspeccaoSdr } from './envio-prospeccao-sdr.service';
 import { MotorSdr } from './motor-sdr.service';
 import {
   OPCOES_CHAMADA_SDR,
@@ -17,6 +19,8 @@ import {
   OPCOES_SDR_PADRAO,
 } from './opcoes-sdr';
 import { OrcamentoSdrService } from './orcamento-sdr.service';
+import { ProspeccoesSdrService } from './prospeccoes-sdr.service';
+import { SdrProspeccoesController } from './prospeccoes-sdr.controller';
 import { QualificacaoSdrService } from './qualificacao-sdr.service';
 import {
   SdrConfiguracaoController,
@@ -38,14 +42,20 @@ import { TransicoesSdrService } from './transicoes-sdr.service';
  *   Marketing → Comercial pelo rodízio, passagem para uma pessoa, desqualificação;
  * - `ConfiguracaoSdrService`, `OrcamentoSdrService`: configuração do Admin,
  *   base de conhecimento versionada, tokens e orçamento;
- * - `ConversasSdrService`, `SimuladorSdrService` e os controllers em `/sdr/**`.
+ * - `ConversasSdrService`, `SimuladorSdrService` e os controllers em `/sdr/**`;
+ * - prospecção pela IA (R31.27): `ProspeccoesSdrService` (rotas),
+ *   `EnvioDeProspeccaoSdr` (varredura e envio) e `ElegibilidadeDaProspeccao`.
  *
  * Nos testes: `CLIENTE_ANTHROPIC` falso (como no assistente) e `OPCOES_SDR`
  * sem a pausa de "digitando".
  */
 @Module({
   imports: [AtendimentoModule, ContatosModule, FunisModule],
-  controllers: [SdrConfiguracaoController, SdrConversasController],
+  controllers: [
+    SdrConfiguracaoController,
+    SdrConversasController,
+    SdrProspeccoesController,
+  ],
   providers: [
     MotorSdr,
     ConfiguracaoSdrService,
@@ -55,6 +65,9 @@ import { TransicoesSdrService } from './transicoes-sdr.service';
     TransicoesSdrService,
     ConversasSdrService,
     SimuladorSdrService,
+    ElegibilidadeDaProspeccao,
+    EnvioDeProspeccaoSdr,
+    ProspeccoesSdrService,
     ChamadaClaudeService,
     PROVIDER_CLIENTE_ANTHROPIC,
     { provide: OPCOES_CHAMADA_CLAUDE, useValue: OPCOES_CHAMADA_SDR },

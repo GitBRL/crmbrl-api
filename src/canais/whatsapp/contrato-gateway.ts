@@ -221,6 +221,12 @@ export interface PedidoDeEnvio {
   /** Mostrar "digitando…" antes de enviar (padrão: sim). */
   digitando?: boolean;
   /**
+   * Prazo (ISO 8601) da mensagem: passado ele, o gateway marca `FALHOU` em vez de
+   * adiar ou segurar o envio (número no limite do dia, pausado, desconectado). A
+   * abertura da prospecção pela IA (R31.27) leva o fim da janela de envio de hoje.
+   */
+  naoEnviarDepoisDe?: string | null;
+  /**
    * Preenchido pelo gateway: desde quando o envio espera o número sair da
    * pausa (ISO 8601). Passado o prazo, falha.
    */
