@@ -2535,7 +2535,10 @@ cliente e a mesma chamada do assistente (R25). Nos testes e no ambiente dos agen
   `ENCERRADA`); **só `ATIVA` deixa a IA agir**. A decisão "A IA assumiu" fica registrada. As mesmas
   condições (opt-out, contato excluído, responsável humano, negócio aberto no Comercial ou no CS, negócio
   ganho no Comercial) valem quando o **fluxo do chatbot** chama a IA (R31.13): fora delas o passo não tem
-  efeito, e o estado `QUALIFICADA` ou `DESQUALIFICADA` nunca é reaberto pelo fluxo (só "Devolver").
+  efeito, e o estado `QUALIFICADA` ou `DESQUALIFICADA` nunca é reaberto pelo fluxo (só "Devolver"). A IA
+  também entra numa conversa que **ela mesma começa**, pela **prospecção** (R31.27): o contato não escreveu, a
+  conversa nasce sem responsável com o SDR `ATIVA` no automático, origem `prospeccao`, e as condições da R31.27
+  (as daqui, menos a do responsável humano, e mais algumas) são conferidas na prévia e de novo na hora do envio.
 - **R31.2** **Turno.** Cada mensagem do lead vira um job (`sdr.turno`) com a **espera de agrupamento** da
   configuração (padrão 8 s): o job junta as mensagens do lead ainda não atendidas e, se o lead ainda está
   escrevendo, espera a janela fechar (no máximo 6 adiamentos). **Uma execução por conversa por vez:** a trava
@@ -2694,8 +2697,14 @@ cliente e a mesma chamada do assistente (R25). Nos testes e no ambiente dos agen
   qualificadas do período; sem qualificadas, sem valor), IA atendendo agora e **custo em tokens** (total e por
   conversa em que a IA agiu; o simulador não conta), **follow-ups enviados** (`followUpsEnviados`: decisões
   `FOLLOW_UP` com envio, no período) e **responderam ao follow-up** (`responderamAoFollowUp`: conversas em que o
-  lead escreveu depois de um follow-up enviado no período) (R31.26). Tabelas: `porCanal`, `porDia` e
-  `passagensPorMotivo` (pedido do lead, assunto sensível, baixa confiança, reclamação, sem avanço, limite da
+  lead escreveu depois de um follow-up enviado no período) (R31.26), e da **prospecção pela IA** (R31.27):
+  **contatos prospectados** (`prospectados`: itens enviados no período), **responderam à prospecção**
+  (`responderamProspeccao`: desses, os que escreveram depois da primeira mensagem) e **qualificados pela
+  prospecção** (`qualificadosProspeccao`: desses, os que a IA já qualificou), com a tabela `porProspeccao` (`id`,
+  `nome`, `enviados`, `responderam`, `qualificados`, `taxaDeResposta`); as conversas que a IA começou contam em
+  "atendidas" mas ficam **fora da primeira resposta da IA**, e o cartão de **tokens**, sem filtro de área, pessoa,
+  canal ou fila, soma também as decisões sem conversa (aberturas descartadas ou com falha). Tabelas: `porCanal`, `porDia`,
+  `porProspeccao` e `passagensPorMotivo` (pedido do lead, assunto sensível, baixa confiança, reclamação, sem avanço, limite da
   conversa, orçamento, janela de 24 h, opt-out, canal ou IA indisponível, fluxo, falha da IA, sem resposta ao
   follow-up (`sem_resposta`), outro; a categoria é gravada na decisão). Qualificadas, desqualificadas e passadas contam pelo dia da decisão; atendidas, pelo início da
   atuação da IA; tokens, pelo dia de cada turno. **Quem vê:** a visibilidade das conversas (R12), como o
@@ -2756,7 +2765,8 @@ cliente e a mesma chamada do assistente (R25). Nos testes e no ambiente dos agen
     que o refaz), se há mensagem do lead ainda não atendida, o turno comum é enfileirado. **Vencimento pela
     configuração atual** ainda no futuro: reagenda e sai. **Fora do horário**, reagenda para a próxima abertura (com
     a variação de 0 a 10 minutos). **Tentativa além do total** (a última
-    ficou sem resposta, ou o Admin reduziu a lista): o "ao terminar". **Bloqueios** (os do turno, sem a mensagem de
+    ficou sem resposta, ou o Admin reduziu a lista): o "ao terminar". Última mensagem da IA que ficou `FALHOU` (por
+    exemplo, a abertura da prospecção, R31.27): não retoma. **Bloqueios** (os do turno, sem a mensagem de
     passagem: o lead sumiu): janela de 24 h fechada no WhatsApp oficial com `templateFollowUp` → envia o template
     como `IA`, sem chamar o Claude, e ele conta como a **última** tentativa; janela fechada sem template (ou no
     Instagram e no Messenger), orçamento, limite de tokens ou de mensagens → não envia, registra `BLOQUEIO`
@@ -2787,6 +2797,135 @@ cliente e a mesma chamada do assistente (R25). Nos testes e no ambiente dos agen
   - **LGPD (R4.6):** nada novo do lead além das mensagens e decisões; anonimizar apaga a `resposta` das decisões
     `FOLLOW_UP` como as do `TURNO`.
 
+- **R31.27** **Prospecção pela IA** (fatia G6, pedido do usuário em 02/12/2026; ajuda `docs/ajuda/sdr-prospeccao.md`).
+  O SDR **inicia a conversa** pelo WhatsApp com contatos da base que não escreveram: um a um (o botão do contato
+  ou do negócio) ou em lote (seleção da lista de contatos, ou um **segmento**, o mesmo dos Disparos). A IA manda
+  mensagem sozinha a quem não pediu contato: nada sai em duplicidade, acima dos limites, fora do horário ou para
+  quem ficou inelegível. Código: `ProspeccoesSdrService` (rotas), `EnvioDeProspeccaoSdr` (varredura e envio),
+  `ElegibilidadeDaProspeccao` e as funções puras de `src/sdr/prospeccao.ts`.
+  - **Quem usa.** Criar, pausar, retomar e cancelar: **Admin e líderes** (o líder, nas prospecções que vê). Ver:
+    Admin e C-level todas; o líder, as da **área dele** (a área de quem criou) e as **próprias**. Membro: **403** em
+    todas as rotas; C-level: 403 ao criar e nas ações. A prospecção de outra área responde **404** (não revela que
+    existe). Os contatos são de todos (matriz §12): o líder prospecta qualquer contato, e o segmento só filtra pelos
+    funis que ele vê (R5.9). A **elegibilidade lê negócios e conversas de todas as áreas** (contexto de sistema do
+    banco, R35.2): o líder do Marketing não prospecta um cliente do Comercial mesmo sem ver o funil dele. Os
+    limites gerais ficam na configuração do SDR (só o Admin): `prospeccao: { limiteDiarioPorCanal (1 a 1000,
+    padrão 60), intervaloMinimoDias (1 a 365, padrão 30) }` em `PUT /sdr/configuracao` (422 com
+    `detalhes.campos`, como o follow-up; auditada antes/depois).
+  - **Canais.** Só `WHATSAPP` (número `CONECTADO` e não pausado) e `WHATSAPP_OFICIAL` (sem erro registrado), com o
+    **SDR em `AUTOMATICO`** no canal e a chave da IA configurada. Fora disso, **422** com o motivo
+    (`detalhes.motivo = canal_nao_serve`); Instagram, Messenger, chat do site e e-mail não iniciam conversa.
+    `GET /sdr/canais-de-prospeccao`: os canais que servem, com `limiteDiario`, `enviadosHoje` e `restanteHoje`
+    (todas as prospecções somadas) e o `modoAbertura`; `GET /sdr/canais-de-prospeccao/:canalId/templates`: os
+    templates aprovados do oficial (para quem não usa o Atendimento, como o líder do Marketing).
+  - **Abertura.** **WhatsApp** (`modoAbertura = IA`): a IA **escreve** a primeira mensagem a partir do **objetivo**
+    (10 a 600 caracteres), pelo mesmo pedido `turno_sdr` (persona, critérios e base em cache); o estado do turno
+    (bloco de sistema fora do cache) diz "PROSPECÇÃO: o contato não escreveu; você inicia a conversa. Objetivo: …",
+    com as regras (apresentar-se como assistente virtual da empresa, dizer por que está entrando em contato,
+    mensagem curta, uma pergunta só, sem preço, dizer que pode pedir para não receber mais mensagens, ação
+    `continuar` e critérios vazios). A última mensagem do usuário é a sintética
+    `[início da prospecção: o contato ainda não escreveu]`; só o **primeiro nome** do contato vai ao modelo; numa
+    conversa reaproveitada, o histórico dela vai antes. A API **ignora os critérios**; resposta **vazia**, com
+    **outra ação** ou com **vazamento** (R31.9, também do objetivo e da frase fixa do pedido): nada sai, o item fica
+    `FALHOU` (`motivo = resposta_da_ia`) e os tokens contam. **WhatsApp oficial** (`modoAbertura = TEMPLATE`): um
+    **template aprovado** escolhido na criação (`{ nome, idioma, variaveis?: { corpo } }`, validado como o
+    `templateFollowUp`: aprovado, sem mídia nem variáveis no cabeçalho e nos botões, um valor por variável do
+    corpo, com as variáveis `{{contato.*}}`); sem template, ou com `modoAbertura` diferente do canal, 422; template
+    no WhatsApp comum, 422. A IA assume quando o contato responder. Nos turnos seguintes, a abertura fica no
+    histórico (precedida da mesma mensagem sintética) e o contexto diz que a IA iniciou a conversa.
+  - **Elegibilidade** (na prévia, na criação e **de novo na hora do envio**, com o contato travado): quem não passa
+    vira item `IGNORADO` com o código (`motivo`) e o texto em português: `excluido`, `sem_telefone` (nem telefone nem
+    identificador do WhatsApp do canal), `opt_out` (R4.6), `nao_contatar_whatsapp` (R24.7), `cliente` (negócio ganho
+    no Comercial), `negocio_aberto` (Comercial ou CS), `ia_ja_atende` (SDR `ATIVA` em outra conversa aberta),
+    `conversa_com_pessoa` (conversa aberta com responsável, com o SDR em outra situação ou com fluxo do chatbot em
+    andamento — em **qualquer** canal), `conversa_aguardando` (conversa aberta sem responsável em que o contato
+    **espera a equipe**: `aguardandoDesde` preenchido, ou uma entrada depois da última saída — "O contato escreveu e
+    está esperando resposta da equipe.") e `prospectado_recentemente` (item enviado nos últimos
+    `intervaloMinimoDias`). **Ter responsável na equipe não impede a prospecção** (decisão de 02/12/2026: quase todo
+    contato tem o responsável de quem o criou ou importou); o lead qualificado segue a R31.5 (rodízio). A entrada
+    (R31.1) continua barrando o contato com responsável. A conversa aberta **no canal** sem responsável, sem SDR, sem
+    fluxo e sem o contato esperando é **reaproveitada**; com a conversa travada, na transação do envio, a API confere
+    de novo que ninguém da equipe está nela e que o contato não escreveu esperando resposta.
+  - **Em lote** (`POST /sdr/prospeccoes`): nome (3 a 120), canal, objetivo, modo de abertura, template (oficial),
+    público — `contatoIds` (1 a 2000, sem repetição) ou `segmento` (até 5000 contatos; acima, 422) —, `limitePorDia`
+    (1 a 500, padrão 40), intervalo aleatório entre envios (`intervaloMinimoSegundos`/`intervaloMaximoSegundos`, de
+    30 a 3600, padrão 120 a 300), `horarioEnvio` no formato de `horario.ts` (padrão: segunda a sexta, das 9h às 18h,
+    em São Paulo; inválido, 400) e `inicioEm` opcional (até 90 dias: fica `AGENDADA`). Os itens são montados na
+    criação (`@@unique([prospeccaoId, contatoId])`); sem nenhum elegível, 422 com os ignorados por motivo.
+    **Prévia** (`POST /sdr/prospeccoes/previa`): total, elegíveis, ignorados por motivo, amostra de 5 (os elegíveis
+    primeiro; só nome e telefone mascarado) e a estimativa (`estimativaMinutos` até o fim previsto, pelo limite do
+    dia, o limite do canal e o horário).
+  - **Limites.** Por prospecção (`limitePorDia`) e **por canal**, somando todas as prospecções
+    (`limiteDiarioPorCanal`), no dia de São Paulo; atingido, a prospecção espera a abertura do dia seguinte (com
+    uma variação de até 10 minutos). O intervalo é sorteado a cada envio; a varredura roda a cada minuto (intervalo
+    abaixo de 60 s volta por um job agendado). No **WhatsApp comum**, conta também o **limite diário do número**
+    (R13, com o aquecimento): o que o gateway já enviou hoje (atendimento, IA e campanhas), os destinatários de
+    campanha em envio e as mensagens de saída pendentes no canal, como nos Disparos; no limite, a abertura espera a
+    próxima abertura do horário no dia seguinte (o gateway a adiaria para a madrugada). A abertura leva um **prazo**
+    (`metadados.naoEnviarDepoisDe`: o fim da janela de envio aberta, nunca depois da meia-noite de São Paulo), que
+    o adaptador passa ao gateway (`naoEnviarDepoisDe` no pedido de envio): passado o prazo — número no limite,
+    pausado ou desconectado —, a mensagem fica `FALHOU` em vez de ser adiada ou segurada.
+    `GET /sdr/canais-de-prospeccao` traz `restanteHoje` (o menor entre a prospecção e o número) e `restanteNoNumero`.
+  - **Situações:** `AGENDADA`, `EM_ANDAMENTO`, `PAUSADA`, `CONCLUIDA`, `CANCELADA`; itens `PENDENTE`, `ENVIANDO`,
+    `ENVIADO`, `IGNORADO`, `FALHOU`, `CANCELADO`. Pausar e cancelar valem **na hora** (a abertura que a IA estiver
+    escrevendo não sai); cancelar marca os pendentes (e o em envio) como `CANCELADO`; retomar confere o canal de novo
+    (422 se ainda não serve) e mantém o intervalo e o limite do dia; ação na situação errada, 409. Termina
+    (`CONCLUIDA`) quando não sobra pendente.
+  - **Envio** (varredura `sdr.prospeccao.varredura` a cada minuto: começa as agendadas, devolve a `PENDENTE` o item
+    de um envio que caiu no meio, enfileira `sdr.prospeccao.enviar` das vencidas): o job **reserva** a prospecção
+    (`UPDATE … RETURNING` com o vencimento: um envio por vez, o repetido não faz nada); confere canal, orçamento
+    (modo IA), horário e limites; **reivindica um item `PENDENTE` de forma atômica** (`FOR UPDATE SKIP LOCKED`);
+    confere a elegibilidade; no modo IA chama o Claude **fora** da transação; numa transação (prospecção e item
+    travados, travas do contato e do canal) confere **de novo** a situação da prospecção, a reivindicação, o canal,
+    o horário, os limites e a elegibilidade (e, no template, a marcação "não contatar" e o opt-out); só então cria ou
+    reaproveita a conversa (fila padrão do canal, **sem responsável**, auditoria `conversa.criada` com
+    `iniciadaPelaIa`, evento `conversa.criada`), cria o `SdrConversa` (`ATIVA`, `AUTOMATICO`, origem `prospeccao`,
+    `prospeccaoId`), registra `ASSUMIU` ("A IA iniciou a prospecção") e `TURNO` (com os tokens), envia como `IA`
+    pelo `enviarComoIa` (texto ou template), agenda o follow-up como em qualquer mensagem da IA (R31.26), marca o
+    item `ENVIADO` (com a conversa e a mensagem) e audita `sdr.prospeccao.enviada` (ator `IA`). Se algo mudou, nada
+    sai: o item volta a `PENDENTE` (horário, limite, prospecção pausada) ou fica `IGNORADO` (elegibilidade), e os
+    tokens contam numa decisão sem conversa (sem o texto, LGPD).
+  - **Falhas.** Falha passageira da IA: o item volta para depois (5 min × tentativa); na **3ª**, `FALHOU`
+    (`falha_da_ia`). Erro que se repetiria, `FALHOU` na hora. Chave recusada, **orçamento esgotado**, canal
+    desconectado, desativado ou fora do automático, template que deixou de estar aprovado: **pausa** a prospecção
+    com o motivo (`pausaMotivo`) e avisa quem criou (notificação `sdr.prospeccao_pausada`, auditoria
+    `sdr.prospeccao.pausada` com `automatica: true`). Uma falha no item não para a prospecção. **A abertura que
+    falha no canal** (número sem WhatsApp, prazo vencido no gateway, falha definitiva; pelo gancho
+    `aoFalharSaida` do Atendimento, na transação que marca a mensagem `FALHOU`): o item vira `FALHOU` (`envio`,
+    com o erro), o SDR fica `ENCERRADA` com o agendamento do follow-up zerado (decisão `BLOQUEIO`) e a conversa que
+    a prospecção abriu (sem mensagem antes da abertura) é resolvida pelo sistema, **sem pesquisa**; a conversa
+    reaproveitada fica aberta. O follow-up (R31.26) também não retoma quando a última mensagem da IA ficou `FALHOU`.
+  - **Individual** (`POST /sdr/prospeccoes/contato`, `{ contatoId, canalId, objetivo, template?, horarioEnvio? }`):
+    uma prospecção de 1 contato com o nome "<contato> — <data>". Contato que não pode ser prospectado: **422** com o
+    texto do motivo (`detalhes.motivo`), nada é criado. Envia **na hora** se o horário e o limite do canal deixam (sem
+    o intervalo entre envios, mas conta no limite por canal e no do número); senão, responde quando vai sair.
+    Resposta (201): `{ prospeccao, item, enviada, previstoPara, motivoDaEspera, aviso, jaExistia }`. **Clique
+    repetido** (idempotente): se o contato já tem item `PENDENTE` ou `ENVIANDO` neste canal numa prospecção que
+    ainda corre, a resposta é esse item, com **200** e `jaExistia: true`, sem criar outra (dois cliques ao mesmo
+    tempo: uma trava por contato e canal; o segundo recebe o do primeiro). Se a prospecção dele é de outra área, 409.
+  - **Depois do envio** o SDR segue normal: a resposta do contato vira turno na mesma conversa (R31.2–R31.7,
+    R31.26), e o `sdr.lead_qualificado` leva `origem: 'prospeccao'` e o `prospeccaoId` (o evento também leva a
+    origem nas outras entradas). "Respondeu" = há mensagem de entrada na conversa depois do envio (calculado na
+    leitura). A abertura não grava a "primeira resposta da IA" (o contato não esperava nada).
+  - **Pedido para não receber mais** (R4.6). Na conversa de origem `prospeccao`, quando a mensagem do contato é
+    uma palavra de saída dos Disparos (sozinha, sem acento nem caixa) ou uma frase como "não quero receber", "pare
+    de mandar", "não me mandem mais", "me tira da lista", "descadastrar": o **opt-out** é aplicado na hora, **sem
+    chamar a IA** (auditoria `contato.atualizado` com `regra: 'R4.6'` e `origem: 'prospeccao'`, evento
+    `contato.atualizado`), a IA se despede ("Tudo bem! Você não vai mais receber mensagens nossas por aqui…") e
+    passa a conversa para a equipe (categoria `opt_out`): a IA para. Se a IA mesma passa a conversa com a
+    categoria de opt-out ("pediu para parar", como manda o prompt), o opt-out também é aplicado; a resposta dela já
+    foi a despedida. A categoria `opt_out` do BI passa a reconhecer "pediu para parar" e "não quer mais receber".
+  - **Lista e detalhe.** `GET /sdr/prospeccoes` (`status` com vírgulas, `canalId`, paginada) com o resumo e as
+    contagens (`total`, `pendentes`, `enviados`, `ignorados`, `falharam`, `cancelados`, `responderam`,
+    `qualificados`) e as ações permitidas **para quem consulta** (`acoes`: o C-level recebe tudo `false`);
+    `GET /sdr/prospeccoes/:id` com os campos da prospecção, os ignorados por motivo e os itens paginados (contato com
+    o telefone mascarado, situação, motivo, enviado em, próxima tentativa, respondeu, situação, nota e temperatura do
+    SDR, conversa). `POST /sdr/prospeccoes/:id/pausar|retomar|cancelar`.
+  - **Auditoria:** `sdr.prospeccao.criada`, `.pausada`, `.retomada` e `.cancelada` (ator: quem agiu; a pausa
+    automática, o sistema) e `sdr.prospeccao.enviada` por item (ator `IA`).
+  - **LGPD (R4.6):** a prévia e as listas mostram só o nome e o telefone mascarado; a exportação do titular traz as
+    prospecções em que o contato entrou (`sdr.prospeccoes`); anonimizar apaga a resposta das decisões como já é feito.
+
 ### Matriz de acesso — SDR com IA
 
 | Recurso | Admin | C-level | Líder | Membro | Marketing |
@@ -2800,6 +2939,9 @@ cliente e a mesma chamada do assistente (R25). Nos testes e no ambiente dos agen
 | Painel SDR do BI (R31.24) | ✓ (com custo em tokens) | ✓ (com custo em tokens) | o que vê nas conversas, sem custo | o que vê nas conversas, sem custo | — (403) |
 | Webhook de saída `sdr.*` e gatilho de automação (R31.22, R31.23) | webhooks: só Admin | — | automação conforme R19 | — | — |
 | Filtro "atendidas pela IA" na lista de conversas (R31.25) | todas | todas | as que vê | as que vê | — (403) |
+| Prospecção pela IA: criar (lote e individual), prévia, pausar, retomar e cancelar (R31.27) | ✓ | — (403) | ✓ (as que vê) | — (403) | líder: como o líder; membro: 403 |
+| Prospecção pela IA: ver lista, detalhe e canais de prospecção (R31.27) | todas | todas | as da área e as próprias | — (403) | líder: como o líder; membro: 403 |
+| Limites gerais da prospecção (`prospeccao` em `/sdr/configuracao`, R31.27) | ✓ | — | — | — | — |
 
 Regras da matriz (testadas por papel no cenário 307): as rotas de **configuração** (`/sdr/configuracao`,
 `canais`, `artigos`, `criterios`, `campos-disponiveis`, `uso`, `decisoes`, `simulador`) respondem **403** a
@@ -2924,6 +3066,57 @@ em `src/sdr/follow-up.spec.ts`.
      venceu; o que já passou sai (R31.26).
 436. Enquanto a IA escreve: follow-up desligado ou janela fechada descartam a retomada (tokens contados) e a regra
      reavalia na hora; o template não sai para contato marcado "não contatar por WhatsApp" (R31.26, R4.6).
+
+### Cenários de aceitação (G6, prospecção pela IA)
+
+Continuam a numeração (até o 436); cada um tem teste automatizado ("cenário N" no nome) em
+`test/sdr-prospeccao.e2e-spec.ts`; a elegibilidade, o ritmo, o horário, os limites e o pedido ao modelo têm testes de
+unidade em `src/sdr/prospeccao.spec.ts`.
+
+437. Só Admin e líderes criam e conduzem; C-level vê tudo e não cria; o líder vê as da área e as próprias (a de outra
+     área é 404); membro 403 em tudo; a criação é auditada com a pessoa (R31.27).
+438. Só WhatsApp com o SDR automático e conectado serve (422 com o motivo no modo sugestão, desconectado, chat do
+     site; template no WhatsApp comum); a lista de canais traz o que sobra hoje; a configuração geral é do Admin e
+     validada (R31.27).
+439. Prévia com elegíveis (o contato com responsável entra), ignorados por motivo, amostra com o telefone mascarado e estimativa; o líder do Marketing
+     não prospecta cliente do Comercial; público por segmento dentro do que o líder vê (R31.27, R5.9).
+440. Envio pela IA: conversa sem responsável, SDR ativo de origem prospecção, `ASSUMIU` e `TURNO` com tokens, pedido
+     com "PROSPECÇÃO", o objetivo, só o primeiro nome e a mensagem sintética; auditoria `enviada` como `IA`; um de
+     cada vez no intervalo; termina sozinha (R31.27).
+441. WhatsApp oficial: a primeira mensagem é o template aprovado (sem chamar o Claude); template ausente, pendente ou
+     modo de abertura errado é 422; a marcação "não contatar por WhatsApp" fica de fora (R31.27).
+442. Limite por dia da prospecção e por canal (todas somadas): o resto espera o dia seguinte; a individual respeita
+     o limite do canal e diz quando sai (R31.27).
+443. Fora do horário de envio nada sai e a prospecção espera a próxima abertura; horário inválido é 400 (R31.27).
+444. Pausar, retomar e cancelar valem na hora, com auditoria e 409 na situação errada; pausar enquanto a IA escreve
+     não deixa a abertura sair (R31.27).
+445. Quem ficou inelegível entre a criação e o envio (opt-out) ou enquanto a IA escrevia (negócio no CS) não recebe
+     nada; os tokens contam sem o texto; contato que a IA já atende fica de fora de outra prospecção (R31.27).
+446. O contato responde: turno do SDR na mesma conversa, com a abertura no histórico, e qualificação com
+     `origem: 'prospeccao'` no evento; a exportação do titular traz a prospecção (R31.27, R31.5, R4.6).
+447. Com o follow-up ligado, a abertura agenda a 1ª tentativa (R31.27, R31.26).
+448. Sem duplicidade: dois jobs da mesma prospecção enviam uma vez; duas prospecções com o mesmo contato, ao mesmo
+     tempo, mandam uma mensagem só (R31.27).
+449. Falha passageira da IA tenta de novo e, na 3ª, `FALHOU`; outra ação falha o item; chave recusada pausa e avisa
+     quem criou (R31.27, R31.11).
+450. Individual: envia na hora; contato que não pode ser prospectado é 422 com o motivo; fora do horário diz quando
+     sai (R31.27).
+451. BI do SDR: prospectados, responderam, qualificados e a tabela por prospecção; a lista traz as mesmas contagens
+     e filtra por situação (R31.27, R31.24).
+452. Ter responsável não impede a prospecção (o qualificado segue a R31.5); quem espera resposta da equipe fica de
+     fora (`conversa_aguardando`), também se escrever na conversa enquanto a IA escreve (R31.27).
+453. Número do WhatsApp no limite do dia: a abertura espera o dia seguinte; a que sai leva o prazo da janela, que o
+     adaptador passa ao gateway; no gateway, prazo vencido ou limite com prazo hoje é `FALHOU`, não madrugada
+     (R31.27, R13; o lado do gateway em `test/whatsapp-gateway.e2e-spec.ts`).
+454. A abertura que falha no canal: item `FALHOU`, SDR encerrado sem follow-up, conversa resolvida sem pesquisa; o
+     follow-up não retoma mensagem da IA que não saiu (R31.27, R31.26).
+455. O contato pede para não receber mais (frase, sem chamar a IA; ou a passagem "pediu para parar" da IA): opt-out
+     auditado, despedida e a IA para (R31.27, R4.6).
+456. BI: a prospecção fica fora da primeira resposta da IA (a abertura não a grava) e os tokens das aberturas
+     descartadas contam no cartão sem filtro (R31.27, R31.24).
+457. As ações da prospecção seguem o papel de quem consulta: o C-level recebe tudo `false` (R31.27).
+458. Individual com clique repetido (em sequência e ao mesmo tempo): 200 com o item que já existe, sem criar outra
+     prospecção nem mandar duas mensagens (R31.27).
 
 ---
 

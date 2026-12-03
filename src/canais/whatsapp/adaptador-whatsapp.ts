@@ -120,6 +120,10 @@ export class AdaptadorWhatsapp implements AdaptadorCanal, OnModuleInit {
       contatoId: conversa.contatoId,
       // Campanhas podem desligar o "digitando…" (`metadados.digitando = false`).
       ...(metadados.digitando === false ? { digitando: false } : {}),
+      // R31.27: a abertura da prospecção não sai depois do horário de envio.
+      ...(typeof metadados.naoEnviarDepoisDe === 'string'
+        ? { naoEnviarDepoisDe: metadados.naoEnviarDepoisDe }
+        : {}),
     };
     // As tentativas vão no job (a fila pode não ter a configuração do
     // gateway ainda). Um job repetido da mesma mensagem não sai duas vezes:

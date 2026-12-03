@@ -3,6 +3,7 @@
  * entende o pedido `turno_sdr` (o mesmo combinado da Anthropic falsa do
  * ambiente dos agentes). Sem roteiro, responde de forma determinística:
  *
+ * - o sistema traz "PROSPECÇÃO" (R31.27): a abertura padrão, continuar, sem critérios;
  * - o sistema traz "FOLLOW-UP" (R31.26): a retomada padrão, continuar, sem critérios;
  * - a última mensagem do lead tem "humano" ou "atendente": passar_humano;
  * - tem "matricular" ou "quero fechar": qualificado, com todos os critérios da
@@ -62,6 +63,10 @@ export function ultimaDoLead(p: ParametrosDoFluxo): string {
 export const RESPOSTA_DO_FOLLOW_UP_FALSO =
   'Oi! Passando para saber se ficou alguma dúvida. Posso ajudar?';
 
+/** A abertura da Anthropic falsa na prospecção pela IA (a mesma do ambiente dos agentes). */
+export const RESPOSTA_DA_PROSPECCAO_FALSA =
+  'Oi! Sou a assistente virtual da BRL. Posso te contar sobre nossos programas?';
+
 export function ehPedidoDoSdr(p: ParametrosDoFluxo): boolean {
   const formato = p.output_config?.format as
     { schema?: { title?: string } } | undefined;
@@ -96,6 +101,15 @@ function turnoPadrao(p: ParametrosDoFluxo): TurnoFalso {
     .map((c) => c.trim())
     .filter(Boolean);
   const q = semAcento(lead);
+  if (sistema.includes('PROSPECÇÃO')) {
+    return {
+      resposta: RESPOSTA_DA_PROSPECCAO_FALSA,
+      criterios: [],
+      acao: 'continuar',
+      motivo: 'Abertura da prospecção.',
+      resumo: 'A IA iniciou a conversa com o contato (prospecção).',
+    };
+  }
   if (sistema.includes('FOLLOW-UP')) {
     return {
       resposta: RESPOSTA_DO_FOLLOW_UP_FALSO,

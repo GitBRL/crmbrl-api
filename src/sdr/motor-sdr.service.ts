@@ -70,6 +70,7 @@ import { type ConversaDoSdr, EfeitosSdrService } from './efeitos-sdr.service';
 import { conferirTurnoDoSdr, type TurnoDoSdr } from './esquema-sdr';
 import {
   agendamentoDepoisDoEnvio,
+  agendamentoInicialDoFollowUp,
   type ConfiguracaoDeFollowUp,
   type DadosDoTextoDoFollowUp,
   horarioDoFollowUp,
@@ -78,13 +79,22 @@ import {
   lerTemplateDeFollowUp,
   MENSAGEM_SINTETICA_DO_FOLLOW_UP,
   podeEnviarAgora,
-  proximoEnvio,
   textoComVariaveis,
   textoSigilosoDoFollowUp,
   variacaoNaAbertura,
   vencimentoPelaConfiguracao,
 } from './follow-up';
 import { OPCOES_SDR, type OpcoesDoSdr } from './opcoes-sdr';
+import { categoriaDaPassagem } from './categoria-passagem';
+import {
+  MENSAGEM_DE_SAIDA_DA_PROSPECCAO,
+  MENSAGEM_SINTETICA_DA_PROSPECCAO,
+  pedidoParaNaoReceber,
+} from './prospeccao';
+import {
+  CHAVE_CONFIGURACAO_DISPAROS,
+  lerConfiguracaoDisparos,
+} from '../disparos/configuracao-disparos';
 import {
   OrcamentoSdrService,
   totalDeTokens,
@@ -1009,6 +1019,20 @@ export class MotorSdr implements OnModuleInit, GanchoDeConversaNova {
     const ultimaDoLead = novas.at(-1) ?? null;
     const processadoAte = ultimaDoLead?.criadoEm ?? estado.processadoAte;
 
+    // R31.27: na conversa que a IA começou, o pedido para não receber mais vale na
+    // hora (palavra de saída ou frase), sem chamar a IA.
+    if (
+      estado.origem === 'prospeccao' &&
+      modo === 'AUTOMATICO' &&
+      novas.length > 0
+    ) {
+      const palavras = await this.palavrasDeSaida();
+      if (novas.some((m) => pedidoParaNaoReceber(m.texto, palavras))) {
+        await this.saidaDaProspeccao(ctx, processadoAte);
+        return;
+      }
+    }
+
     const bloqueio = await this.bloqueioDoTurno(ctx, cfg);
     if (bloqueio) {
       await this.passarParaHumanoSemIa(ctx, cfg, {
@@ -1098,6 +1122,81 @@ export class MotorSdr implements OnModuleInit, GanchoDeConversaNova {
     }
   }
 
+  /** As palavras de saída dos Disparos (configuráveis; sem configuração, as padrão). */
+  private async palavrasDeSaida(): Promise<readonly string[]> {
+    const linha = await this.prisma.configuracao.findUnique({
+      where: { chave: CHAVE_CONFIGURACAO_DISPAROS },
+    });
+    return lerConfiguracaoDisparos(linha?.valor).palavrasDeSaida;
+  }
+
+  /**
+   * O contato da prospecção pediu para não receber mais (R31.27, R4.6): opt-out
+   * no contato (auditado), a despedida da IA e a passagem para a equipe (categoria
+   * `opt_out`, sem distribuir de novo se já tem responsável). A IA para.
+   */
+  private async saidaDaProspeccao(
+    ctx: ContextoDeExecucao,
+    processadoAte: Date | null,
+  ): Promise<void> {
+    await this.prisma.$transaction(async (tx) => {
+      const estado = await this.transicoes.travarEstado(tx, ctx.conversa.id);
+      if (!estado || estado.situacao !== 'ATIVA') {
+        return;
+      }
+      const conversa = await this.conversaDoTurno(tx, ctx.conversa.id);
+      if (!conversa) {
+        return;
+      }
+      await this.efeitos.aplicarOptOutDaProspeccao(tx, conversa.contatoId, {
+        prospeccaoId: estado.prospeccaoId,
+        conversaId: conversa.id,
+      });
+      const podeResponder =
+        conversa.status !== 'RESOLVIDA' &&
+        this.registro
+          .buscar(conversa.canal.tipo)
+          ?.podeResponder?.(conversa, conversa.canal).pode !== false;
+      if (podeResponder) {
+        // Resposta a quem escreveu: o opt-out não bloqueia (R4.6).
+        await this.efeitos.enviarComoIa(
+          tx,
+          conversa,
+          MENSAGEM_DE_SAIDA_DA_PROSPECCAO,
+          { sdrDecisao: 'opt_out' },
+        );
+      }
+      await tx.sdrConversa.update({
+        where: { id: estado.id },
+        data: {
+          processadoAte:
+            processadoAte &&
+            (!estado.processadoAte || processadoAte > estado.processadoAte)
+              ? processadoAte
+              : undefined,
+          mensagensIa: { increment: podeResponder ? 1 : 0 },
+        },
+      });
+      const atualizado = await tx.sdrConversa.findUniqueOrThrow({
+        where: { id: estado.id },
+      });
+      await this.efeitos.passarParaHumano(
+        tx,
+        atualizado,
+        conversa,
+        {
+          motivo: 'O contato pediu para não receber mais mensagens (opt-out).',
+          resumo: estado.resumo ?? '',
+          nota: estado.nota,
+          temperatura: estado.temperatura,
+          categoria: 'opt_out',
+        },
+        'PASSOU_HUMANO',
+        'O contato pediu para não receber mais mensagens: opt-out aplicado e a IA parou',
+      );
+    });
+  }
+
   private async pararDigitando(
     ctx: ContextoDeExecucao,
     cfg: ConfiguracaoParaOMotor,
@@ -1174,6 +1273,10 @@ export class MotorSdr implements OnModuleInit, GanchoDeConversaNova {
           ? '<mensagem_do_lead>\n[a conversa acabou de ser passada para você: apresente-se e continue a partir do que já foi dito]\n</mensagem_do_lead>'
           : undefined,
         followUp ? mensagemDoLead(MENSAGEM_SINTETICA_DO_FOLLOW_UP) : undefined,
+        // R31.27: a IA começou a conversa — a abertura fica no histórico.
+        estado.origem === 'prospeccao'
+          ? mensagemDoLead(MENSAGEM_SINTETICA_DA_PROSPECCAO)
+          : undefined,
       ),
     };
   }
@@ -1674,7 +1777,24 @@ export class MotorSdr implements OnModuleInit, GanchoDeConversaNova {
           cfg.criterios,
         );
       } else if (acao === 'PASSAR_HUMANO') {
-        await this.efeitos.passarParaHumano(tx, comMensagem, conversa, dados);
+        // R31.27: na conversa que a IA começou, "pediu para parar" vira opt-out (R4.6);
+        // a resposta da IA (a despedida) já saiu acima.
+        const optOut =
+          estado.origem === 'prospeccao' &&
+          categoriaDaPassagem('PASSOU_HUMANO', 'PASSAR_HUMANO', motivo) ===
+            'opt_out';
+        if (optOut) {
+          await this.efeitos.aplicarOptOutDaProspeccao(tx, conversa.contatoId, {
+            prospeccaoId: estado.prospeccaoId,
+            conversaId: conversa.id,
+          });
+        }
+        await this.efeitos.passarParaHumano(
+          tx,
+          comMensagem,
+          conversa,
+          optOut ? { ...dados, categoria: 'opt_out' } : dados,
+        );
       } else {
         await this.transicoes.emitir(tx, conversa.id, MOTIVO_DO_AVISO.TURNO);
       }
@@ -1695,19 +1815,11 @@ export class MotorSdr implements OnModuleInit, GanchoDeConversaNova {
     canal: { horarioAtendimento: unknown },
     agora: Date = new Date(),
   ): { followUpEnviados: number; followUpProximoEm: Date | null } {
-    const primeira = followUp.tentativas[0];
-    if (!followUp.ativo || !primeira) {
-      return { followUpEnviados: 0, followUpProximoEm: null };
-    }
-    return {
-      followUpEnviados: 0,
-      followUpProximoEm: proximoEnvio(
-        agora,
-        primeira.esperaMinutos,
-        horarioDoFollowUp(followUp, canal.horarioAtendimento),
-        variacaoNaAbertura(),
-      ),
-    };
+    return agendamentoInicialDoFollowUp(
+      followUp,
+      canal.horarioAtendimento,
+      agora,
+    );
   }
 
   /**
@@ -1942,10 +2054,15 @@ export class MotorSdr implements OnModuleInit, GanchoDeConversaNova {
       this.prisma.mensagem.findFirst({
         where: { conversaId: conversa.id, direcao: 'SAIDA', autorTipo: 'IA' },
         orderBy: [{ criadoEm: 'desc' }, { id: 'desc' }],
-        select: { criadoEm: true },
+        select: { criadoEm: true, status: true },
       }),
     ]);
     if (!ultimaDaIa || ultimaDaIa.criadoEm > reivindicadoEm) {
+      return false;
+    }
+    // A última mensagem da IA não saiu (por exemplo, a abertura da prospecção, R31.27):
+    // uma "retomada" falaria de algo que o lead nunca recebeu.
+    if (ultimaDaIa.status === 'FALHOU') {
       return false;
     }
     if (ultimaDoLead && ultimaDoLead.criadoEm > ultimaDaIa.criadoEm) {

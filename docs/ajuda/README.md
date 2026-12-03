@@ -49,6 +49,7 @@ Um artigo curto por tarefa, escrito a partir das telas e regras do CRM. Cada art
 ## disparos
 - [Acompanhar uma campanha, pausar e ver resultados](disparos-acompanhar-e-resultados.md)
 - [Criar e iniciar uma campanha de Disparos](disparos-criar-campanha.md)
+- [Prospecção com a IA: a IA inicia a conversa com contatos da base](sdr-prospeccao.md)
 
 ## chatbot
 - [Criar, testar e publicar um fluxo do Chatbot](chatbot-criar-e-publicar-fluxo.md)

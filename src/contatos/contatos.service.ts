@@ -1109,6 +1109,7 @@ export class ContatosService {
           sdrConversas: sdr.conversas.length,
           sdrDecisoes: sdr.decisoes.length,
           sdrSugestoes: sdr.sugestoes.length,
+          sdrProspeccoes: sdr.prospeccoes.length,
           recebimentosDeWebhook: recebimentos.length,
         },
       });
@@ -1187,7 +1188,7 @@ export class ContatosService {
   /** O que o SDR com IA guarda do contato, para a exportação LGPD (R31.9). */
   private async dadosDoSdr(tx: Tx, contatoId: string) {
     const dele = { conversa: { contatoId } };
-    const [conversas, decisoes, sugestoes] = await Promise.all([
+    const [conversas, decisoes, sugestoes, prospeccoes] = await Promise.all([
       tx.sdrConversa.findMany({
         where: dele,
         orderBy: { criadoEm: 'asc' },
@@ -1246,8 +1247,23 @@ export class ContatosService {
           criadoEm: true,
         },
       }),
+      // Prospecção pela IA (R31.27): em quais o contato entrou e o que aconteceu.
+      tx.sdrProspeccaoContato.findMany({
+        where: { contatoId },
+        orderBy: { criadoEm: 'asc' },
+        select: {
+          status: true,
+          motivo: true,
+          enviadoEm: true,
+          conversaId: true,
+          criadoEm: true,
+          prospeccao: {
+            select: { nome: true, objetivo: true, criadoEm: true },
+          },
+        },
+      }),
     ]);
-    return { conversas, decisoes, sugestoes };
+    return { conversas, decisoes, sugestoes, prospeccoes };
   }
 
   /** Títulos de negócios do contato com nome, e-mail ou telefone dele (R4.6). */

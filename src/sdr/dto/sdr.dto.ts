@@ -221,6 +221,23 @@ export class TemplateFollowUpSdrDto {
   variaveis?: VariaveisDoTemplateFollowUpSdrDto;
 }
 
+export class ProspeccaoSdrDto {
+  @ApiPropertyOptional({
+    minimum: 1,
+    maximum: 1000,
+    description:
+      'Envios por dia em cada canal, somando todas as prospecções (protege o número do WhatsApp).',
+  })
+  limiteDiarioPorCanal?: number;
+
+  @ApiPropertyOptional({
+    minimum: 1,
+    maximum: 365,
+    description: 'Dias mínimos entre duas prospecções do mesmo contato.',
+  })
+  intervaloMinimoDias?: number;
+}
+
 /** `PUT /sdr/configuracao`: parcial. */
 export class AtualizarConfiguracaoSdrDto {
   @ApiPropertyOptional({ description: 'Nome da assistente.' })
@@ -326,6 +343,15 @@ export class AtualizarConfiguracaoSdrDto {
   @IsOptional()
   @IsObject({ message: 'deve ser um objeto' })
   followUp?: Record<string, unknown>;
+
+  @ApiPropertyOptional({
+    type: ProspeccaoSdrDto,
+    description:
+      'Prospecção pela IA (R31.27): `limiteDiarioPorCanal` (1 a 1000, padrão 60) e `intervaloMinimoDias` (1 a 365, padrão 30). Cada campo enviado substitui o atual; validação no serviço (422 com os campos).',
+  })
+  @IsOptional()
+  @IsObject({ message: 'deve ser um objeto' })
+  prospeccao?: Record<string, unknown>;
 }
 
 /** `PUT /sdr/canais/:canalId`: o modo e/ou o template do follow-up (pelo menos um). */

@@ -107,7 +107,7 @@ export interface ContextoDoTurno {
   nome: string | null;
   primeiraRespostaDaIa: boolean;
   mensagensDaIa: number;
-  /** `novo`, `fluxo` ou `devolvida`. */
+  /** `novo`, `fluxo`, `devolvida` ou `prospeccao`. */
   origem: string;
   valores: ReadonlyMap<string, ValorDescoberto>;
   nota: number | null;
@@ -119,7 +119,20 @@ export interface ContextoDoTurno {
    * estado do turno, depois do contexto do lead. Ausente num turno comum.
    */
   followUp?: string;
+  /**
+   * Prospecção (R31.27): o pedido de abertura ("PROSPECÇÃO: o contato não
+   * escreveu…"), no mesmo lugar do follow-up. Ausente num turno comum.
+   */
+  prospeccao?: string;
 }
+
+/** Como a IA chegou à conversa, para o bloco de contexto. */
+const ORIGEM_NO_CONTEXTO: Readonly<Record<string, string>> = {
+  fluxo: 'passada por um fluxo automático',
+  devolvida: 'devolvida pela equipe',
+  prospeccao:
+    'a IA iniciou a conversa (prospecção: o contato não tinha escrito)',
+};
 
 export interface DadosDoPrompt {
   config: Pick<
@@ -232,7 +245,7 @@ export function blocoDoContexto(d: DadosDoPrompt): string {
     `primeiro nome: ${c.nome ? escaparTextoDoLead(curto(c.nome, 40)) : 'não informado'}`,
     `primeira resposta da IA nesta conversa: ${c.primeiraRespostaDaIa ? 'sim' : 'não'}`,
     `mensagens já enviadas pela IA: ${c.mensagensDaIa}`,
-    `como a IA chegou à conversa: ${c.origem === 'fluxo' ? 'passada por um fluxo automático' : c.origem === 'devolvida' ? 'devolvida pela equipe' : 'conversa nova'}`,
+    `como a IA chegou à conversa: ${ORIGEM_NO_CONTEXTO[c.origem] ?? 'conversa nova'}`,
     descobertos.length
       ? `critérios já descobertos:\n${descobertos.join('\n')}`
       : 'critérios já descobertos: nenhum',
@@ -254,6 +267,10 @@ export function blocoDoContexto(d: DadosDoPrompt): string {
     // Configuração do Admin (não é dado do lead), mas sem marcadores que fechem um delimitador.
     linhas.push(neutralizarMarcadores(c.followUp));
   }
+  if (c.prospeccao) {
+    // O objetivo vem de quem criou a prospecção: sem marcadores que fechem um delimitador.
+    linhas.push(neutralizarMarcadores(c.prospeccao));
+  }
   return linhas.join('\n');
 }
 
@@ -270,11 +287,16 @@ export function mensagemDoLead(texto: string): string {
  * Com `ultimaSintetica` (follow-up, R31.26), as mensagens da equipe/IA do fim
  * ficam (são as que o lead não respondeu) e a lista termina com essa mensagem
  * sintética do usuário.
+ *
+ * Com `inicioSintetico` (conversa que a IA começou, R31.27), as mensagens da
+ * IA do começo também ficam: a lista começa com essa mensagem sintética do
+ * usuário (sem ela, a IA não veria a própria abertura a que o contato respondeu).
  */
 export function mensagensDaConversa(
   historico: readonly MensagemParaOModelo[],
   instrucaoSeNaoHouverLead?: string,
   ultimaSintetica?: string,
+  inicioSintetico?: string,
 ): { role: 'user' | 'assistant'; content: string }[] {
   const mescladas: { role: 'user' | 'assistant'; partes: string[] }[] = [];
   for (const m of historico) {
@@ -293,6 +315,9 @@ export function mensagensDaConversa(
     } else {
       mescladas.push({ role, partes: [conteudo] });
     }
+  }
+  if (inicioSintetico && mescladas[0]?.role === 'assistant') {
+    mescladas.unshift({ role: 'user', partes: [inicioSintetico] });
   }
   while (mescladas.length > 0 && mescladas[0].role === 'assistant') {
     mescladas.shift();

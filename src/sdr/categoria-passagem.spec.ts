@@ -36,6 +36,10 @@ describe('Categoria da passagem para a equipe (R31.22)', () => {
     expect(
       c('BLOQUEIO', 'O canal não aceita resposta agora (janela de 24 h).'),
     ).toBe('janela_24h');
+    expect(c('PASSOU_HUMANO', 'O lead pediu para parar.')).toBe('opt_out');
+    expect(
+      c('PASSOU_HUMANO', 'O contato não quer mais receber mensagens.'),
+    ).toBe('opt_out');
     expect(c('BLOQUEIO', 'O contato está com opt-out: a IA não envia.')).toBe(
       'opt_out',
     );

@@ -41,6 +41,7 @@ Arraste pela alça (ou use os botões Subir e Descer, que funcionam pelo teclado
 - **Temperatura:** notas mínimas para o lead ser **quente** e **morno** (abaixo disso é frio) e a **nota mínima para qualificar**. Qualificado = todos os critérios obrigatórios descobertos e a nota mínima atingida.
 - **Quando passar para uma pessoa:** o lead pede um humano, assunto sensível ou fora do escopo, reclamação, a IA sem confiança (com a confiança mínima de 0 a 1) e muitas mensagens sem avanço. Em todos os casos a conversa vai para a equipe com um resumo.
 - **Limites:** orçamento mensal de tokens (em branco, sem limite) com o consumo do mês, mensagens da IA por conversa, mensagens sem avanço, espera para agrupar mensagens seguidas do lead (padrão 8 segundos) e o modelo da IA. Se o orçamento acaba, os leads novos vão para a equipe e o Admin é avisado.
+- **Prospecção:** o **limite diário por canal** (padrão 60 mensagens de prospecção por dia em cada número, somando todas as prospecções) e os **dias mínimos entre duas prospecções do mesmo contato** (padrão 30). Veja `sdr-prospeccao.md`.
 
 ## 6. Follow-up
 Quando o lead para de responder, a IA pode retomá-lo sozinha, em até 5 tentativas (a IA escreve ou texto fixo), no horário que você escolher, e no fim deixar com a IA, resolver a conversa, passar para a equipe ou desqualificar. Vem desligado e só vale no modo automático. Veja `sdr-follow-up.md`.

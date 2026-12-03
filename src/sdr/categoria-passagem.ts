@@ -56,7 +56,13 @@ export function categoriaDaPassagem(
   if (t.includes('sem avanco')) return 'sem_avanco';
   if (t.includes('limite') && (t.includes('token') || t.includes('mensagens')))
     return 'limite_conversa';
-  if (t.includes('opt-out')) return 'opt_out';
+  if (
+    t.includes('opt-out') ||
+    // O prompt manda usar "pediu para parar" quando o lead pede para não receber mais.
+    t.includes('pediu para parar') ||
+    /nao (quer|deseja) (mais )?receber/.test(t)
+  )
+    return 'opt_out';
   if (t.includes('janela')) return 'janela_24h';
   if (t.includes('fluxo automatico')) return 'fluxo';
   if (

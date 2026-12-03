@@ -359,6 +359,13 @@ export class AtendimentoService {
         },
         quando,
       );
+      if (status === 'FALHOU') {
+        await this.ganchos.aoFalharSaida(tx, {
+          ...mensagem,
+          status: 'FALHOU',
+          erro: motivo,
+        });
+      }
     });
   }
 
