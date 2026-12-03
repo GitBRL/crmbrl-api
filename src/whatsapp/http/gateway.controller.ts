@@ -31,6 +31,7 @@ import {
 import {
   DesconectarNoGatewayDto,
   DigitandoNoGatewayDto,
+  EntradaDoSimuladorDeLigacaoDto,
   EntradaDoSimuladorDto,
   VerificarNumeroNoGatewayDto,
 } from './gateway.dto';
@@ -145,5 +146,36 @@ export class GatewayController {
       recebidaEm: new Date(),
     });
     return { idExterno };
+  }
+
+  /** Injeta uma ligação "recebida" pelo número conectado (só no modo simulado). */
+  @Post('simulador/ligar')
+  @HttpCode(HttpStatus.ACCEPTED)
+  async ligarSimulada(
+    @Body() corpo: EntradaDoSimuladorDeLigacaoDto,
+  ): Promise<{ idChamada: string; rejeitada: boolean }> {
+    if (!this.numeros.simulado) {
+      throw new NaoEncontradoException(
+        'O simulador só existe com WHATSAPP_SIMULADO=true.',
+      );
+    }
+    const telefone = normalizarTelefone(corpo.de);
+    if (!telefone.valido) {
+      throw new DadosInvalidosException(telefone.motivo, {
+        campos: [{ campo: 'de', mensagens: [telefone.motivo] }],
+      });
+    }
+    const idChamada = corpo.idChamada ?? gerarIdDeMensagemWhatsapp();
+    const { rejeitada } = await this.numeros.ligarSimulada(corpo.numeroId, {
+      idChamada,
+      de: jidDoTelefone(telefone.telefone),
+      remetenteJid: jidDoTelefone(telefone.telefone),
+      telefone: telefone.telefone,
+      nome: corpo.nome ?? null,
+      video: corpo.video === true,
+      offline: corpo.offline === true,
+      ocorridaEm: new Date(),
+    });
+    return { idChamada, rejeitada };
   }
 }

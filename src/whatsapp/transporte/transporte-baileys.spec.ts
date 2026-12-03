@@ -40,6 +40,9 @@ class SocketFalso {
           ],
     ),
   );
+  readonly rejectCall = jest.fn((_id: string, _de: string) =>
+    Promise.resolve(),
+  );
   readonly sendPresenceUpdate = jest.fn(() => Promise.resolve());
   readonly presenceSubscribe = jest.fn(() => Promise.resolve());
   readonly logout = jest.fn(() => Promise.resolve());
@@ -182,6 +185,7 @@ function ouvinteFalso() {
       avisos.push({ tipo: 'status', dados: { idExterno, status, erro } }),
     aoDigitando: (jid, telefone, ativo) =>
       avisos.push({ tipo: 'digitando', dados: { jid, telefone, ativo } }),
+    aoLigacao: (ligacao) => avisos.push({ tipo: 'ligacao', dados: ligacao }),
   };
   return { ouvinte, avisos };
 }
@@ -530,6 +534,106 @@ describe('TransporteBaileys (com o Baileys de mentira)', () => {
         },
       },
     ]);
+  });
+
+  it('R13.30 — ligação: o offer é publicado uma vez; repetição, grupo, status e chamada do próprio número são ignorados', async () => {
+    const socket = await conectado();
+    const quando = new Date('2026-12-03T17:05:00.000Z');
+    socket.emitir('call', [
+      {
+        chatId: 'x',
+        from: '5511955554444@s.whatsapp.net',
+        id: 'CALL-1',
+        date: quando,
+        isVideo: true,
+        status: 'offer',
+        offline: true,
+      },
+    ]);
+    socket.emitir('call', [
+      {
+        chatId: 'x',
+        from: '5511955554444@s.whatsapp.net',
+        id: 'CALL-1',
+        date: quando,
+        status: 'offer',
+        offline: false,
+      },
+      {
+        chatId: 'x',
+        from: '5511955554444@s.whatsapp.net',
+        id: 'CALL-1',
+        date: quando,
+        status: 'ringing',
+        offline: false,
+      },
+      {
+        chatId: 'x',
+        from: '5511955554444@s.whatsapp.net',
+        id: 'CALL-2',
+        date: quando,
+        status: 'offer',
+        isGroup: true,
+        offline: false,
+      },
+      {
+        chatId: 'x',
+        from: '5511999990000@s.whatsapp.net',
+        id: 'CALL-3',
+        date: quando,
+        status: 'offer',
+        offline: false,
+      },
+      {
+        chatId: 'x',
+        from: '1234567890@lid',
+        id: 'CALL-4',
+        date: quando,
+        status: 'offer',
+        offline: false,
+      },
+    ]);
+    await esperarCiclos();
+    const ligacoes = avisos.filter((aviso) => aviso.tipo === 'ligacao');
+    expect(ligacoes).toHaveLength(1);
+    expect(ligacoes[0].dados).toMatchObject({
+      idChamada: 'CALL-1',
+      de: '5511955554444@s.whatsapp.net',
+      remetenteJid: '5511955554444@s.whatsapp.net',
+      telefone: '5511955554444',
+      video: true,
+      offline: true,
+      ocorridaEm: quando,
+    });
+  });
+
+  it('R13.30 — ligação por @lid usa o telefone mapeado; rejeitarLigacao chama o rejectCall e repassa a falha', async () => {
+    const socket = await conectado();
+    socket.emitir('call', [
+      {
+        chatId: 'x',
+        from: '99887766554433@lid',
+        id: 'CALL-LID',
+        date: new Date(),
+        status: 'offer',
+        offline: false,
+      },
+    ]);
+    await esperarCiclos();
+    expect(ultimo('ligacao')).toMatchObject({
+      de: '99887766554433@lid',
+      telefone: '5511944443333',
+      video: false,
+    });
+    await sessao.rejeitarLigacao('CALL-LID', '99887766554433@lid');
+    expect(socket.rejectCall).toHaveBeenCalledWith(
+      'CALL-LID',
+      '99887766554433@lid',
+    );
+    socket.rejectCall.mockRejectedValueOnce(new Error('sem rede'));
+    await expect(sessao.rejeitarLigacao('X', 'y@lid')).rejects.toThrow(
+      'sem rede',
+    );
   });
 
   it('envia com o id da API e a citação; guarda a mensagem para o reenvio', async () => {

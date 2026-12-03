@@ -21,6 +21,7 @@ import {
   ESPERA_MAXIMA_ENTRE_TENTATIVAS_DE_ENVIO_SEGUNDOS,
   type EstadoDoNumero,
   type EventoDoGateway,
+  type EventoLigacao,
   FILA_EVENTOS_WHATSAPP,
   filaDeEnvio,
   type PedidoDeEnvio,
@@ -69,6 +70,7 @@ import {
   FABRICA_DE_TRANSPORTE,
   type FabricaDeTransporte,
   LimiteDoWhatsapp,
+  type LigacaoDoTransporte,
   type MensagemDoTransporte,
   type MotivoDaQueda,
   type SessaoWhatsapp,
@@ -346,6 +348,15 @@ export class GerenciadorDeNumeros
     await this.processarRecebida(numeroId, mensagem);
   }
 
+  /** Para o `POST /simulador/ligar`: uma ligação "recebida" pelo número conectado. */
+  async ligarSimulada(
+    numeroId: string,
+    ligacao: LigacaoDoTransporte,
+  ): Promise<{ rejeitada: boolean }> {
+    this.conectada(numeroId);
+    return this.processarLigacao(numeroId, ligacao);
+  }
+
   /** Resumo para o `GET /saude`. */
   async saude(): Promise<SaudeDoGateway> {
     const numeros: SaudeDoGateway['numeros'] = {};
@@ -426,6 +437,10 @@ export class GerenciadorDeNumeros
           this.emOrdem(numeroId, 'mensagem recebida', () =>
             this.processarRecebida(numeroId, mensagem),
           ),
+        aoLigacao: (ligacao) =>
+          this.emOrdem(numeroId, 'ligação recebida', async () => {
+            await this.processarLigacao(numeroId, ligacao);
+          }),
         aoStatus: (idExterno, status, em, erro) =>
           this.emOrdem(numeroId, 'status', () =>
             this.publicar({
@@ -676,6 +691,75 @@ export class GerenciadorDeNumeros
     await this.prisma.whatsappNumero
       .update({ where: { id: numeroId }, data: { ultimoEventoEm: new Date() } })
       .catch(() => undefined);
+  }
+
+  /**
+   * Ligação recebida (R13.30): com a recusa ligada no número, recusa a chamada
+   * (falha ao recusar não derruba nada: segue com `rejeitada: false`) e publica
+   * o evento para a API registrar na conversa.
+   */
+  private async processarLigacao(
+    numeroId: string,
+    ligacao: LigacaoDoTransporte,
+  ): Promise<{ rejeitada: boolean }> {
+    const numero = await this.numero(numeroId);
+    const ativa = this.ativas.get(numeroId);
+    let rejeitada = false;
+    if (
+      !ligacao.offline &&
+      lerConfiguracao(numero.configuracao).recusarLigacoes &&
+      ativa
+    ) {
+      try {
+        await ativa.sessao.rejeitarLigacao(ligacao.idChamada, ligacao.de);
+        rejeitada = true;
+      } catch (erro) {
+        this.logger.warn(
+          `Ligação ${ligacao.idChamada} não foi recusada no WhatsApp: ${mensagemDe(erro)}`,
+        );
+      }
+    }
+    const evento: EventoLigacao = {
+      tipo: 'ligacao',
+      numeroId,
+      canalId: numero.canalId,
+      idChamada: ligacao.idChamada,
+      remetenteJid: ligacao.remetenteJid,
+      telefone: ligacao.telefone,
+      nome: ligacao.nome ?? null,
+      video: ligacao.video,
+      offline: ligacao.offline === true,
+      rejeitada,
+      ocorridaEm: ligacao.ocorridaEm.toISOString(),
+    };
+    await this.publicarLigacao(numeroId, ativa?.sessao, evento);
+    await this.prisma.whatsappNumero
+      .update({ where: { id: numeroId }, data: { ultimoEventoEm: new Date() } })
+      .catch(() => undefined);
+    return { rejeitada };
+  }
+
+  /**
+   * Publica o evento da ligação, com até 3 tentativas; se nenhuma der certo, a
+   * sessão esquece o id para o WhatsApp poder reenviar a chamada.
+   */
+  private async publicarLigacao(
+    numeroId: string,
+    sessao: SessaoWhatsapp | undefined,
+    evento: EventoLigacao,
+  ): Promise<void> {
+    let ultimoErro: unknown;
+    for (let tentativa = 0; tentativa < 3; tentativa++) {
+      try {
+        await this.publicar(evento);
+        return;
+      } catch (erro) {
+        ultimoErro = erro;
+        await this.relogio.esperar(200 * (tentativa + 1));
+      }
+    }
+    sessao?.esquecerLigacao(evento.idChamada);
+    throw ultimoErro;
   }
 
   /**

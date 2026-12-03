@@ -3,7 +3,7 @@ titulo: Conectar um número de WhatsApp
 area: configuracoes
 telas: [/configuracoes/canais, /configuracoes/canais/whatsapp/:id]
 papeis: Só o Admin cadastra, conecta, desconecta, pausa e exclui canais.
-palavras-chave: [whatsapp, qr code, conectar número, desconectar, aquecimento, limite diário, banimento, canal, pausar número]
+palavras-chave: [whatsapp, qr code, ligações, recusar ligação, conectar número, desconectar, aquecimento, limite diário, banimento, canal, pausar número]
 ---
 # Conectar um número de WhatsApp
 
@@ -18,3 +18,12 @@ Este artigo é do canal "WhatsApp" por QR code. Para a API oficial da Meta (sem 
 A tela mostra os envios de hoje contra o limite, o ritmo entre envios e o **aquecimento** (nos primeiros 14 dias o limite diário sobe aos poucos). Há pausar e retomar. O CRM pausa sozinho depois de falhas seguidas ou de limite imposto pelo WhatsApp. Reconectar pelo CRM tira a pausa automática.
 
 Se o número desconectar, as campanhas esperam e o Atendimento não envia até reconectar.
+
+## Ligações
+O WhatsApp por QR code não transporta o áudio das ligações: o CRM não atende. Quando alguém liga para o número (voz ou vídeo), o CRM registra um aviso na conversa do contato ("Ligação de voz recebida pelo WhatsApp às 14:05…"), sobe a conversa na lista e avisa o responsável (ou os líderes do setor da fila, ou os Admins). Nenhuma ligação aparece no histórico de ligações.
+
+No detalhe do número, em **Ligações**, o Admin escolhe:
+- **Recusar ligações automaticamente** (desligado por padrão). Desligado, o celular do número continua tocando. Ligado, a ligação é recusada na hora e o aviso na conversa diz "recusada automaticamente".
+- **Mensagem ao recusar**: o texto enviado ao contato depois da recusa (até 1000 caracteres). Deixe vazio para só recusar, sem mensagem. Contato que pediu para não receber mensagens não recebe o texto.
+
+Se o WhatsApp não aceitar a recusa, a ligação é registrada como não recusada e nenhuma mensagem é enviada.

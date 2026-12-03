@@ -15,7 +15,11 @@ import {
   type ValidationOptions,
 } from 'class-validator';
 import { StatusWhatsapp } from '../../../generated/prisma/client';
-import { FAIXAS_DAS_PROTECOES } from '../protecoes';
+import {
+  FAIXAS_DAS_PROTECOES,
+  MENSAGEM_LIGACAO_PADRAO,
+  TAMANHO_MAXIMO_MENSAGEM_LIGACAO,
+} from '../protecoes';
 import type { Area } from '../../../comum/dominio/setores';
 
 /** Tamanho máximo do nome do número (e do canal). */
@@ -106,6 +110,31 @@ export class ProtecoesDoNumeroDto {
   @OpcionalNaoNulo()
   @IsBoolean(MENSAGEM_BOOLEANO)
   limitarRespostas?: boolean;
+
+  @ApiPropertyOptional({
+    default: false,
+    description:
+      'Recusa na hora as ligações recebidas pelo número (o celular não toca) e registra a ligação na conversa.',
+  })
+  @OpcionalNaoNulo()
+  @IsBoolean(MENSAGEM_BOOLEANO)
+  recusarLigacoes?: boolean;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    type: String,
+    default: MENSAGEM_LIGACAO_PADRAO,
+    maxLength: TAMANHO_MAXIMO_MENSAGEM_LIGACAO,
+    description:
+      'Texto enviado ao contato quando a ligação é recusada. Vazio ou nulo: só recusa, sem mensagem.',
+  })
+  @IsOptional()
+  @IsString(MENSAGEM_TEXTO)
+  @MaxLength(
+    TAMANHO_MAXIMO_MENSAGEM_LIGACAO,
+    maximo(TAMANHO_MAXIMO_MENSAGEM_LIGACAO),
+  )
+  mensagemLigacao?: string | null;
 }
 
 /** Campos comuns de criar e editar. */
@@ -349,6 +378,16 @@ export class ProtecoesAtuaisDoNumeroDto {
 
   @ApiProperty()
   limitarRespostas: boolean;
+
+  @ApiProperty()
+  recusarLigacoes: boolean;
+
+  @ApiProperty({
+    nullable: true,
+    type: String,
+    description: 'Texto enviado ao recusar a ligação (nulo = sem mensagem).',
+  })
+  mensagemLigacao: string | null;
 }
 
 export class PausaDoNumeroDto {

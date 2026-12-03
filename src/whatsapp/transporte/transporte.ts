@@ -58,6 +58,22 @@ export interface MensagemDoTransporte {
   recebidaEm: Date;
 }
 
+/** Ligação (voz ou vídeo) recebida pelo número; o transporte já descartou repetições, grupos e chamadas do próprio número. */
+export interface LigacaoDoTransporte {
+  /** Id da chamada no WhatsApp (idempotência). */
+  idChamada: string;
+  /** Endereço de quem ligou, como o WhatsApp mandou (serve para recusar a chamada). */
+  de: string;
+  /** JID do contato no mesmo formato da mensagem recebida (telefone ou `@lid`). */
+  remetenteJid: string;
+  telefone: string | null;
+  nome?: string | null;
+  video: boolean;
+  /** O `offer` veio da reprodução das chamadas perdidas com o número desconectado (não dá mais para recusar). */
+  offline?: boolean;
+  ocorridaEm: Date;
+}
+
 /** Envio pronto para o transporte (mídia já lida do armazenamento e, no áudio, convertida). */
 export interface EnvioDoTransporte {
   idExterno: string;
@@ -118,6 +134,8 @@ export interface OuvinteDaSessao {
     telefone: string | null,
     ativo: boolean,
   ): void;
+  /** Ligação recebida (uma vez por chamada): o gerenciador decide se recusa e publica o evento. */
+  aoLigacao(ligacao: LigacaoDoTransporte): void;
 }
 
 /** A conexão de um número. */
@@ -135,6 +153,10 @@ export interface SessaoWhatsapp {
   verificar(telefone: string): Promise<{ existe: boolean; jid: string | null }>;
   /** "Digitando…" (ou "gravando…") para o contato. */
   digitando(para: string, ativo: boolean, gravando?: boolean): Promise<void>;
+  /** Esquece o id de uma ligação que não chegou ao CRM, para o WhatsApp poder reenviá-la. */
+  esquecerLigacao(idChamada: string): void;
+  /** Recusa a ligação (o celular para de tocar). Lança se o WhatsApp não aceitou. */
+  rejeitarLigacao(idChamada: string, de: string): Promise<void>;
 }
 
 /** Cria as sessões dos números. */

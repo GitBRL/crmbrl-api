@@ -163,6 +163,19 @@ export class EnvioDeMensagemDaAutomacao {
         contato.id,
         assunto,
       );
+      // R13.30: a mensagem de recusa de ligação já faz o papel das boas-vindas
+      // da conversa aberta pela própria ligação.
+      if (
+        tipo === 'WHATSAPP' &&
+        (await this.recusaDeLigacaoSubstituiu(tx, conversa.id))
+      ) {
+        return {
+          mensagemId: null,
+          conversaId: conversa.id,
+          repetida: false,
+          pulado: 'recusa_de_ligacao',
+        };
+      }
       const repetida = await tx.mensagem.findFirst({
         where: {
           conversaId: conversa.id,
@@ -178,6 +191,7 @@ export class EnvioDeMensagemDaAutomacao {
           mensagemId: repetida.id,
           conversaId: conversa.id,
           repetida: true,
+          pulado: null,
         };
       }
       const mensagem = await this.motor.criarSaida(tx, conversa, canal, {
@@ -203,8 +217,12 @@ export class EnvioDeMensagemDaAutomacao {
         mensagemId: mensagem.id,
         conversaId: conversa.id,
         repetida: false,
+        pulado: null,
       };
     });
+    if (resultado.pulado) {
+      return seguir({ saida: { pulado: resultado.pulado } });
+    }
     return seguir({
       saida: {
         canal: tipo,
@@ -215,6 +233,28 @@ export class EnvioDeMensagemDaAutomacao {
         ...(resultado.repetida ? { jaEnviada: true } : {}),
       },
     });
+  }
+
+  /** A conversa nasceu de uma ligação recusada com texto, há pouco (o texto da recusa substitui as boas-vindas)? */
+  private async recusaDeLigacaoSubstituiu(
+    tx: Tx,
+    conversaId: string,
+  ): Promise<boolean> {
+    const recentes = await tx.mensagem.findMany({
+      where: {
+        conversaId,
+        direcao: 'SAIDA',
+        criadoEm: { gte: new Date(Date.now() - 10 * 60 * 1000) },
+      },
+      select: { metadados: true },
+    });
+    return recentes.some(
+      (mensagem) =>
+        typeof mensagem.metadados === 'object' &&
+        mensagem.metadados !== null &&
+        !Array.isArray(mensagem.metadados) &&
+        mensagem.metadados.substituiBoasVindas === true,
+    );
   }
 
   /**
