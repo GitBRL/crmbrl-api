@@ -876,6 +876,21 @@ Cada cenário vira um teste automatizado contra um Postgres real.
   falso (QR de mentira, conexão em segundos, status enviada → entregue → lida, telefones
   terminados em `0000` sem WhatsApp, injeção de mensagens recebidas). Para
   desenvolvimento, testes e demonstração — nunca com número real.
+- **R13.30** **Ligações no WhatsApp não oficial:** o canal não transporta o áudio; a ligação
+  (voz ou vídeo, uma por id de chamada; grupos e chamadas do próprio número são ignorados)
+  é só **registrada**. O gateway publica o evento `ligacao` e a API, como "WhatsApp"
+  (SISTEMA) e de forma idempotente por (canal, chamada) — a chave é o `idExterno`
+  `ligacao:<id>` do aviso de sistema —, acha ou cria o contato e a conversa
+  (como na ligação da API oficial), grava o aviso na conversa ("Ligação de voz|vídeo
+  recebida pelo WhatsApp às HH:MM…", metadados `ligacaoWhatsapp`), sobe a conversa na lista
+  e avisa o responsável (sem responsável: líderes do setor da fila; sem líder: Admins) com a
+  notificação `ligacao.perdida`. Não cria `Ligacao`, não dispara turno do SDR e não conta
+  como resposta do contato. **Configuração por número** (só o Admin; auditada, como as
+  proteções): `recusarLigacoes` (padrão desligado: o celular toca) e `mensagemLigacao`
+  (até 1000 caracteres; padrão "Olá! Por aqui não atendemos ligações…"; vazio = só recusa).
+  Com a recusa ligada o gateway chama o `rejectCall` (falha vira `rejeitada: false`, sem
+  derrubar nada) e a API manda a mensagem como saída automática, sem autor — exceto para
+  contato em opt-out (R4.6).
 
 ## 17. Canais: chat do site, e-mail, Instagram e Messenger (R14)
 

@@ -3,6 +3,7 @@ import { FalhaDefinitivaDeEnvio } from '../src/canais/adaptador-canal';
 import {
   codificarAtor,
   type EventoConexao,
+  type EventoLigacao,
   type EventoMensagemRecebida,
   type EventoStatusDeMensagem,
   gerarIdDeMensagemWhatsapp,
@@ -124,6 +125,69 @@ describe('WhatsApp — gateway: conexão e proteções (e2e)', () => {
       contatoId: contato.id,
     };
   };
+
+  describe('ligações (R13.30)', () => {
+    const ligacoes = async () =>
+      (await gateway.eventos()).filter(
+        (evento): evento is EventoLigacao => evento.tipo === 'ligacao',
+      );
+
+    it('sem a recusa ligada, publica a ligação sem recusar; com ela, recusa e publica rejeitada', async () => {
+      const { numero } = await numeroConectado();
+      const sessao = gateway.transporte.sessao(numero.id);
+      sessao.ligar({ idChamada: 'C1', video: true });
+      await gateway.gerenciador.aguardarAvisos(numero.id);
+      expect(sessao.recusas).toEqual([]);
+
+      await gateway.prisma.whatsappNumero.update({
+        where: { id: numero.id },
+        data: { configuracao: { recusarLigacoes: true } },
+      });
+      sessao.ligar({ idChamada: 'C2' });
+      await gateway.gerenciador.aguardarAvisos(numero.id);
+      expect(sessao.recusas).toEqual([['C2', '5511955554444@s.whatsapp.net']]);
+      expect(
+        (await ligacoes()).map((e) => [e.idChamada, e.video, e.rejeitada]),
+      ).toEqual([
+        ['C1', true, false],
+        ['C2', false, true],
+      ]);
+    });
+
+    it('ligação reproduzida offline não é recusada e segue com offline true', async () => {
+      const { numero } = await numeroConectado();
+      await gateway.prisma.whatsappNumero.update({
+        where: { id: numero.id },
+        data: { configuracao: { recusarLigacoes: true } },
+      });
+      const sessao = gateway.transporte.sessao(numero.id);
+      sessao.ligar({ idChamada: 'C4', offline: true });
+      await gateway.gerenciador.aguardarAvisos(numero.id);
+      expect(sessao.recusas).toEqual([]);
+      expect(
+        (await ligacoes()).map((e) => [e.idChamada, e.offline, e.rejeitada]),
+      ).toEqual([['C4', true, false]]);
+    });
+
+    it('falha ao recusar não derruba nada: publica com rejeitada false', async () => {
+      const { numero } = await numeroConectado();
+      await gateway.prisma.whatsappNumero.update({
+        where: { id: numero.id },
+        data: { configuracao: { recusarLigacoes: true } },
+      });
+      const sessao = gateway.transporte.sessao(numero.id);
+      sessao.falharRecusa = new Error('sem rede');
+      sessao.ligar({ idChamada: 'C3' });
+      await gateway.gerenciador.aguardarAvisos(numero.id);
+      expect((await ligacoes()).map((e) => [e.idChamada, e.rejeitada])).toEqual(
+        [['C3', false]],
+      );
+      const estado = await gateway
+        .pedir('get', `/numeros/${numero.id}/status`)
+        .expect(200);
+      expect(estado.body.status).toBe('CONECTADO');
+    });
+  });
 
   describe('conexão', () => {
     it('QR → AGUARDANDO_QR com a imagem; conectado grava telefone, canal e aquecimento', async () => {

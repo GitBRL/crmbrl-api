@@ -109,6 +109,8 @@ describe('WhatsApp — números pela API (e2e)', () => {
         verificarNumero: true,
         pausarAposFalhasSeguidas: 5,
         limitarRespostas: false,
+        recusarLigacoes: false,
+        mensagemLigacao: expect.stringContaining('não atendemos ligações'),
       },
       pausa: null,
     });

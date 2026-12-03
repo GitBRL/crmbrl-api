@@ -8,9 +8,11 @@ import {
   inicioDoProximoDia,
   lerConfiguracao,
   limiteDoDia,
+  MENSAGEM_LIGACAO_PADRAO,
   MINIMO_DO_AQUECIMENTO,
   situacaoDoAquecimento,
   sortearIntervalo,
+  TAMANHO_MAXIMO_MENSAGEM_LIGACAO,
 } from './protecoes';
 
 describe('proteções anti-banimento (R13)', () => {
@@ -33,6 +35,28 @@ describe('proteções anti-banimento (R13)', () => {
       pausarAposFalhasSeguidas: 0,
       limitarRespostas: true,
     });
+  });
+
+  it('R13.30 — ligações: padrão sem recusa e com mensagem; texto aparado, limitado e vazio vira sem mensagem', () => {
+    expect(lerConfiguracao({})).toMatchObject({
+      recusarLigacoes: false,
+      mensagemLigacao: MENSAGEM_LIGACAO_PADRAO,
+    });
+    expect(
+      lerConfiguracao({ recusarLigacoes: true, mensagemLigacao: '  Oi!  ' }),
+    ).toMatchObject({ recusarLigacoes: true, mensagemLigacao: 'Oi!' });
+    expect(
+      lerConfiguracao({ mensagemLigacao: '   ' }).mensagemLigacao,
+    ).toBeNull();
+    expect(
+      lerConfiguracao({ mensagemLigacao: null }).mensagemLigacao,
+    ).toBeNull();
+    expect(lerConfiguracao({ mensagemLigacao: 5 }).mensagemLigacao).toBe(
+      MENSAGEM_LIGACAO_PADRAO,
+    );
+    expect(
+      lerConfiguracao({ mensagemLigacao: 'a'.repeat(1500) }).mensagemLigacao,
+    ).toHaveLength(TAMANHO_MAXIMO_MENSAGEM_LIGACAO);
   });
 
   it('dia no fuso de São Paulo e início do dia seguinte', () => {

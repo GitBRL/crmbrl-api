@@ -39,6 +39,7 @@ import {
   type EnvioDoTransporte,
   FABRICA_DE_TRANSPORTE,
   type FabricaDeTransporte,
+  type LigacaoDoTransporte,
   type MensagemDoTransporte,
   type MotivoDaQueda,
   type NumeroDaSessao,
@@ -61,6 +62,9 @@ export class SessaoRoteirizada implements SessaoWhatsapp {
   readonly enviados: EnvioDoTransporte[] = [];
   readonly digitandos: Array<[string, boolean, boolean]> = [];
   readonly encerramentos: Array<{ sair?: boolean }> = [];
+  readonly recusas: Array<[string, string]> = [];
+  /** Erro para devolver ao recusar uma ligação. */
+  falharRecusa: Error | null = null;
   /** Erro para devolver no próximo envio (ou em todos, com `falharSempre`). */
   falharEnvio: ((envio: EnvioDoTransporte) => Error | undefined) | null = null;
   readonly verificacoes = new Map<
@@ -91,6 +95,20 @@ export class SessaoRoteirizada implements SessaoWhatsapp {
     }
     this.enviados.push(envio);
     return Promise.resolve({ enviadaEm: new Date() });
+  }
+
+  readonly esquecidas: string[] = [];
+
+  esquecerLigacao(idChamada: string): void {
+    this.esquecidas.push(idChamada);
+  }
+
+  rejeitarLigacao(idChamada: string, de: string): Promise<void> {
+    if (this.falharRecusa) {
+      return Promise.reject(this.falharRecusa);
+    }
+    this.recusas.push([idChamada, de]);
+    return Promise.resolve();
   }
 
   verificar(
@@ -127,6 +145,21 @@ export class SessaoRoteirizada implements SessaoWhatsapp {
 
   cair(queda: MotivoDaQueda): void {
     this.ouvinte.aoCair(queda);
+  }
+
+  ligar(
+    ligacao: Partial<LigacaoDoTransporte> & { telefone?: string } = {},
+  ): void {
+    const telefone = ligacao.telefone ?? '5511955554444';
+    this.ouvinte.aoLigacao({
+      idChamada: `CALL${Math.random().toString(16).slice(2, 10).toUpperCase()}`,
+      de: jidDoTelefone(telefone),
+      remetenteJid: jidDoTelefone(telefone),
+      video: false,
+      ocorridaEm: new Date(),
+      ...ligacao,
+      telefone,
+    });
   }
 
   receber(

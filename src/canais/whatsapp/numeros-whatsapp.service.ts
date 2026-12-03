@@ -558,6 +558,8 @@ function protecoesVisiveis(
     verificarNumero: configuracao.verificarNumero,
     pausarAposFalhasSeguidas: configuracao.pausarAposFalhasSeguidas,
     limitarRespostas: configuracao.limitarRespostas,
+    recusarLigacoes: configuracao.recusarLigacoes,
+    mensagemLigacao: configuracao.mensagemLigacao,
   };
 }
 

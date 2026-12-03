@@ -70,6 +70,8 @@ export interface DependenciasDoBaileys {
 const MAXIMO_DE_REINICIOS = 3;
 /** Mensagens enviadas guardadas para o reenvio que o WhatsApp pede (`getMessage`). */
 const MENSAGENS_GUARDADAS = 500;
+/** Ids de ligações lembrados por sessão (as repetições do `offer` chegam em segundos). */
+const LIGACOES_GUARDADAS = 200;
 /** Prazo para descobrir a versão atual do WhatsApp Web. */
 const PRAZO_DA_VERSAO_MS = 5_000;
 /** Grupos, listas de transmissão, status e canais: fora do atendimento. */
@@ -158,6 +160,8 @@ class SessaoBaileys implements SessaoWhatsapp {
   private readonly enviadas = new Map<string, proto.IMessage>();
   private readonly inscritos = new Set<string>();
   private entrada: Promise<void> = Promise.resolve();
+  /** Ids das ligações já tratadas (o WhatsApp repete o `offer`). */
+  private readonly ligacoesVistas = new Set<string>();
   private readonly loggerDoBaileys: LoggerDoBaileys;
 
   constructor(
@@ -276,6 +280,17 @@ class SessaoBaileys implements SessaoWhatsapp {
       : { existe: false, jid: null };
   }
 
+  esquecerLigacao(idChamada: string): void {
+    this.ligacoesVistas.delete(idChamada);
+  }
+
+  async rejeitarLigacao(idChamada: string, de: string): Promise<void> {
+    if (!this.socket || !this.aberta) {
+      throw new Error('O número não está conectado ao WhatsApp.');
+    }
+    await this.socket.rejectCall(idChamada, de);
+  }
+
   async digitando(
     para: string,
     ativo: boolean,
@@ -340,6 +355,18 @@ class SessaoBaileys implements SessaoWhatsapp {
       if (socket === this.socket) {
         this.aoAtualizar(atualizacoes);
       }
+    });
+    socket.ev.on('call', (chamadas) => {
+      if (socket !== this.socket) {
+        return;
+      }
+      this.entrada = this.entrada
+        .then(() => this.aoLigar(socket, chamadas))
+        .catch((erro: unknown) =>
+          this.apoio.logger.warn(
+            `Ligação recebida do WhatsApp não foi tratada: ${mensagemDe(erro)}`,
+          ),
+        );
     });
     socket.ev.on('presence.update', (presenca) => {
       if (socket !== this.socket) {
@@ -473,6 +500,59 @@ class SessaoBaileys implements SessaoWhatsapp {
         recebidaEm: segundos ? new Date(segundos * 1000) : new Date(),
       });
       this.inscreverPresenca(socket, remetenteJid);
+    }
+  }
+
+  /** Ligação oferecida ao número: uma vez por chamada; grupos e chamadas do próprio número ficam de fora. */
+  private async aoLigar(
+    socket: WASocket,
+    chamadas: BaileysEventMap['call'],
+  ): Promise<void> {
+    const baileys = this.baileys as ModuloBaileys;
+    for (const chamada of chamadas) {
+      if (
+        chamada.status !== 'offer' ||
+        chamada.isGroup ||
+        chamada.groupJid ||
+        !chamada.id ||
+        !ehJidDeContato(chamada.from) ||
+        this.ligacoesVistas.has(chamada.id)
+      ) {
+        continue;
+      }
+      const proprios = [socket.user?.id, socket.user?.lid]
+        .filter((jid): jid is string => Boolean(jid))
+        .map((jid) => baileys.jidNormalizedUser(jid));
+      if (proprios.includes(baileys.jidNormalizedUser(chamada.from))) {
+        continue;
+      }
+      this.ligacoesVistas.add(chamada.id);
+      if (this.ligacoesVistas.size > LIGACOES_GUARDADAS) {
+        const maisAntiga = this.ligacoesVistas.values().next().value;
+        if (maisAntiga !== undefined) {
+          this.ligacoesVistas.delete(maisAntiga);
+        }
+      }
+      const telefone = await this.telefoneDe(
+        socket,
+        chamada.from,
+        chamada.callerPn,
+      );
+      this.ouvinte.aoLigacao({
+        idChamada: chamada.id,
+        de: chamada.from,
+        remetenteJid: telefone
+          ? jidDoTelefone(telefone)
+          : baileys.jidNormalizedUser(chamada.from),
+        telefone,
+        nome: null,
+        video: chamada.isVideo === true,
+        offline: chamada.offline === true,
+        ocorridaEm:
+          chamada.date instanceof Date && !Number.isNaN(chamada.date.getTime())
+            ? chamada.date
+            : new Date(),
+      });
     }
   }
 

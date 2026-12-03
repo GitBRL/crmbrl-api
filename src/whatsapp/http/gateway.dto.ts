@@ -96,3 +96,33 @@ export class EntradaDoSimuladorDto {
   @MaxLength(128, { message: 'deve ter no máximo 128 caracteres' })
   respondeA?: string;
 }
+
+/** `POST /simulador/ligar` (só no modo simulado). */
+export class EntradaDoSimuladorDeLigacaoDto {
+  @IsUUID('all', { message: 'deve ser um id válido' })
+  numeroId: string;
+
+  /** Telefone de quem "liga" (qualquer formato). */
+  @IsString({ message: 'deve ser um texto' })
+  @IsNotEmpty({ message: 'é obrigatório' })
+  @MaxLength(30, { message: 'deve ter no máximo 30 caracteres' })
+  de: string;
+
+  @IsOptional()
+  @IsString({ message: 'deve ser um texto' })
+  @MaxLength(120, { message: 'deve ter no máximo 120 caracteres' })
+  nome?: string;
+
+  @IsOptional()
+  @IsBoolean({ message: 'deve ser verdadeiro ou falso' })
+  video?: boolean;
+
+  @IsOptional()
+  @IsBoolean({ message: 'deve ser verdadeiro ou falso' })
+  offline?: boolean;
+
+  @IsOptional()
+  @IsString({ message: 'deve ser um texto' })
+  @MaxLength(128, { message: 'deve ter no máximo 128 caracteres' })
+  idChamada?: string;
+}

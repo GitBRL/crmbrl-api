@@ -213,12 +213,15 @@ export class MotorDoAtendimento {
     },
     texto: string,
     metadados?: Prisma.InputJsonObject,
+    opcoes: { idExterno?: string; ocorridaEm?: Date } = {},
   ): Promise<MensagemCompleta> {
     const contexto = contextoAtual();
     const mensagem = await tx.mensagem.create({
       data: {
         conversaId: conversa.id,
         canalId: conversa.canalId,
+        ...(opcoes.idExterno ? { idExterno: opcoes.idExterno } : {}),
+        ...(opcoes.ocorridaEm ? { ocorridaEm: opcoes.ocorridaEm } : {}),
         direcao: 'SISTEMA',
         tipo: 'TEXTO',
         texto,

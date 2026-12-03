@@ -54,7 +54,18 @@ export interface ConfiguracaoDoNumero {
    * sozinha quando alguém reconecta o número pelo CRM.
    */
   pausaAutomatica: boolean;
+  /** Recusa na hora as ligações recebidas pelo número (R13.x). */
+  recusarLigacoes: boolean;
+  /** Texto enviado ao contato quando a ligação é recusada (`null` = só recusa, sem mensagem). */
+  mensagemLigacao: string | null;
 }
+
+/** Tamanho máximo da mensagem enviada ao recusar uma ligação. */
+export const TAMANHO_MAXIMO_MENSAGEM_LIGACAO = 1000;
+
+/** Texto padrão enviado ao contato quando a ligação é recusada. */
+export const MENSAGEM_LIGACAO_PADRAO =
+  'Olá! Por aqui não atendemos ligações. Me conta por mensagem como posso te ajudar que eu já respondo.';
 
 export const CONFIGURACAO_PADRAO: Readonly<ConfiguracaoDoNumero> = {
   digitando: true,
@@ -63,6 +74,8 @@ export const CONFIGURACAO_PADRAO: Readonly<ConfiguracaoDoNumero> = {
   pausarAposFalhasSeguidas: 5,
   limitarRespostas: false,
   pausaAutomatica: false,
+  recusarLigacoes: false,
+  mensagemLigacao: MENSAGEM_LIGACAO_PADRAO,
 };
 
 /** A configuração do JSON gravado, com os padrões no que faltar e os valores dentro das faixas. */
@@ -91,7 +104,21 @@ export function lerConfiguracao(json: unknown): ConfiguracaoDoNumero {
     pausarAposFalhasSeguidas: inteiro('pausarAposFalhasSeguidas'),
     limitarRespostas: booleano('limitarRespostas'),
     pausaAutomatica: booleano('pausaAutomatica'),
+    recusarLigacoes: booleano('recusarLigacoes'),
+    mensagemLigacao: mensagemDaLigacao(dados.mensagemLigacao),
   };
+}
+
+/** Sem a chave: o padrão; `null` ou texto vazio: sem mensagem; texto: aparado e limitado. */
+function mensagemDaLigacao(valor: unknown): string | null {
+  if (valor === undefined) {
+    return MENSAGEM_LIGACAO_PADRAO;
+  }
+  if (typeof valor !== 'string') {
+    return valor === null ? null : MENSAGEM_LIGACAO_PADRAO;
+  }
+  const texto = valor.trim().slice(0, TAMANHO_MAXIMO_MENSAGEM_LIGACAO);
+  return texto === '' ? null : texto;
 }
 
 const FORMATO_DO_DIA = new Intl.DateTimeFormat('en-CA', {

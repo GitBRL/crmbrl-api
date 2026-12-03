@@ -1,5 +1,6 @@
 import { Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 import { AtendimentoService } from '../../atendimento/atendimento.service';
+import { LigacaoNaoOficialService } from '../../atendimento/ligacao-nao-oficial.service';
 import type { RemetenteDaEntrada } from '../../atendimento/entrada';
 import { executarComoAtor } from '../../comum/contexto/contexto-requisicao';
 import { FilaService } from '../../fila/fila.service';
@@ -10,9 +11,11 @@ import {
   type EventoConexao,
   type EventoDigitando,
   type EventoDoGateway,
+  type EventoLigacao,
   type EventoMensagemRecebida,
   FILA_EVENTOS_WHATSAPP,
 } from './contrato-gateway';
+import { lerConfiguracao } from './protecoes';
 
 /** Quem acompanha a conexão dos números (Configurações → Canais). */
 export const SALAS_DE_QUEM_GERENCIA_CANAIS = [salas.papel('ADMIN')];
@@ -40,6 +43,7 @@ export class EventosWhatsappService implements OnModuleInit {
     private readonly atendimento: AtendimentoService,
     private readonly tempoReal: TempoRealService,
     private readonly prisma: PrismaService,
+    private readonly ligacoes: LigacaoNaoOficialService,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -83,6 +87,9 @@ export class EventosWhatsappService implements OnModuleInit {
       case 'digitando':
         await this.repassarDigitando(evento);
         return;
+      case 'ligacao':
+        await this.registrarLigacao(evento);
+        return;
       default:
         this.logger.warn(
           `Evento do gateway desconhecido ignorado: ${JSON.stringify(evento).slice(0, 200)}`,
@@ -91,17 +98,7 @@ export class EventosWhatsappService implements OnModuleInit {
   }
 
   private async receber(evento: EventoMensagemRecebida): Promise<void> {
-    const remetente: RemetenteDaEntrada = evento.telefone
-      ? {
-          tipo: 'WHATSAPP',
-          valor: evento.telefone,
-          nome: evento.nome ?? undefined,
-        }
-      : {
-          tipo: 'WHATSAPP_LID',
-          valor: evento.remetenteJid,
-          nome: evento.nome ?? undefined,
-        };
+    const remetente = remetenteDoEvento(evento);
     await executarComoAtor({ tipoAtor: 'SISTEMA', descricao: 'WhatsApp' }, () =>
       this.atendimento.receber({
         canalId: evento.canalId,
@@ -118,6 +115,25 @@ export class EventosWhatsappService implements OnModuleInit {
         },
       }),
     );
+  }
+
+  /** Ligação recebida (R13.30): aviso na conversa e, se o gateway a recusou, o texto de recusa do número. */
+  private async registrarLigacao(evento: EventoLigacao): Promise<void> {
+    const numero = await this.prisma.whatsappNumero.findUnique({
+      where: { id: evento.numeroId },
+      select: { configuracao: true, pausadoEm: true },
+    });
+    await this.ligacoes.registrar({
+      canalId: evento.canalId,
+      idChamada: evento.idChamada,
+      remetente: remetenteDoEvento(evento),
+      video: evento.video,
+      rejeitada: evento.rejeitada,
+      offline: evento.offline === true,
+      numeroPausado: Boolean(numero?.pausadoEm),
+      mensagemAoContato: lerConfiguracao(numero?.configuracao).mensagemLigacao,
+      ocorridaEm: new Date(evento.ocorridaEm),
+    });
   }
 
   private async avisarConexao(evento: EventoConexao): Promise<void> {
@@ -173,4 +189,21 @@ export class EventosWhatsappService implements OnModuleInit {
       { conversaId: conversa.id, ativo: evento.ativo, contato: true },
     );
   }
+}
+
+/** Quem escreveu ou ligou: pelo telefone, ou pelo `@lid` quando o WhatsApp não o informa. */
+function remetenteDoEvento(
+  evento: Pick<EventoMensagemRecebida, 'telefone' | 'remetenteJid' | 'nome'>,
+): RemetenteDaEntrada {
+  return evento.telefone
+    ? {
+        tipo: 'WHATSAPP',
+        valor: evento.telefone,
+        nome: evento.nome ?? undefined,
+      }
+    : {
+        tipo: 'WHATSAPP_LID',
+        valor: evento.remetenteJid,
+        nome: evento.nome ?? undefined,
+      };
 }

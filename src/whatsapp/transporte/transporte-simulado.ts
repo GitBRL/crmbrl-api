@@ -138,6 +138,17 @@ class SessaoSimulada implements SessaoWhatsapp {
     return Promise.resolve();
   }
 
+  esquecerLigacao(): void {
+    // Sem repetição no simulador.
+  }
+
+  rejeitarLigacao(): Promise<void> {
+    if (!this.conectada) {
+      return Promise.reject(new Error('O número simulado não está conectado.'));
+    }
+    return Promise.resolve();
+  }
+
   private conectar(): void {
     this.conectada = true;
     const telefone =

@@ -255,6 +255,7 @@ export class AtendimentoService {
     canalId: string,
     remetente: RemetenteDaEntrada,
     quando: Date = new Date(),
+    opcoes: { comGanchoDeConversaNova?: boolean } = {},
   ): Promise<{ contato: Contato; conversa: Conversa; nova: boolean }> {
     const canal = await tx.canal.findFirst({
       where: { id: canalId, excluidoEm: null },
@@ -281,7 +282,13 @@ export class AtendimentoService {
     let conversa =
       aberta ?? (await this.criarConversa(tx, canal, contato, entrada, quando));
     if (!aberta) {
-      conversa = await this.motor.distribuir(tx, conversa);
+      // Como na mensagem recebida: o SDR com IA (R31) pode ficar com a conversa nova.
+      const decisao = opcoes.comGanchoDeConversaNova
+        ? await this.ganchos.aoCriarConversa(tx, { conversa, canal, contato })
+        : { manterSemResponsavel: false };
+      if (!decisao.manterSemResponsavel) {
+        conversa = await this.motor.distribuir(tx, conversa);
+      }
     }
     if (TIPOS_COM_JANELA_DE_24H.includes(canal.tipo)) {
       const ate = new Date(quando.getTime() + JANELA_DA_META_MS);

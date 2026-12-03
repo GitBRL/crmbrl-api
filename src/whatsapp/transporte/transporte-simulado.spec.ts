@@ -15,6 +15,7 @@ function ouvinteFalso() {
     aoReceber: (mensagem) => chamadas.push(['receber', mensagem]),
     aoStatus: (id, status) => chamadas.push(['status', id, status]),
     aoDigitando: () => chamadas.push(['digitando']),
+    aoLigacao: (ligacao) => chamadas.push(['ligacao', ligacao]),
   };
   return { ouvinte, chamadas };
 }

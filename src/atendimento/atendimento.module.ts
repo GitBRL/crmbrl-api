@@ -21,6 +21,7 @@ import { FilasService } from './filas.service';
 import { GanchosDoAtendimento } from './ganchos-do-atendimento';
 import { MensagensService } from './mensagens.service';
 import { MetricasDoAtendimentoService } from './metricas-atendimento.service';
+import { LigacaoNaoOficialService } from './ligacao-nao-oficial.service';
 import { MotorDoAtendimento } from './motor-do-atendimento.service';
 import { RespostasRapidasService } from './respostas-rapidas.service';
 import { SlaDoAtendimento } from './sla.service';
@@ -62,6 +63,7 @@ import { SlaDoAtendimento } from './sla.service';
     ContagensDoAtendimento,
     DesligamentoNoAtendimento,
     AvisoDeMensagem,
+    LigacaoNaoOficialService,
     FilasService,
     RespostasRapidasService,
     CanaisDoAtendimentoService,
@@ -75,6 +77,7 @@ import { SlaDoAtendimento } from './sla.service';
     ConversasService,
     MotorDoAtendimento,
     DistribuicaoDaFila,
+    LigacaoNaoOficialService,
   ],
 })
 export class AtendimentoModule {}
