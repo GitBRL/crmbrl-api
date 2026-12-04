@@ -3,11 +3,11 @@ titulo: Configurar o SDR com IA (canais, persona, base, critérios, limites e si
 area: configuracoes
 telas: [/configuracoes/sdr, /configuracoes/sdr/canais, /configuracoes/sdr/persona, /configuracoes/sdr/conhecimento, /configuracoes/sdr/criterios, /configuracoes/sdr/regras, /configuracoes/sdr/follow-up, /configuracoes/sdr/simulador]
 papeis: Só o Admin configura. Os outros papéis veem o resultado nas conversas, nos contatos e nos negócios.
-palavras-chave: [sdr, ia, assistente virtual, qualificação, critérios, temperatura, nota, base de conhecimento, persona, simulador, orçamento, tokens, modo automático, modo sugestão, passar para humano, boas-vindas]
+palavras-chave: [importar pacote, sdr, ia, assistente virtual, qualificação, critérios, temperatura, nota, base de conhecimento, persona, simulador, orçamento, tokens, modo automático, modo sugestão, passar para humano, boas-vindas]
 ---
 # Configurar o SDR com IA
 
-O SDR com IA é uma assistente virtual que responde o lead novo, descobre o que o Comercial precisa saber (curso, modalidade, quando quer começar, cidade, forma de pagamento, quem decide), dá uma nota e uma temperatura e, quando o lead está qualificado, passa o negócio para o Comercial pelo rodízio, com um resumo. Tudo fica em **Configurações > SDR com IA** (só o Admin). A barra de partes tem sete abas.
+O SDR com IA é uma assistente virtual que responde o lead novo, descobre o que o Comercial precisa saber (curso, modalidade, quando quer começar, cidade, forma de pagamento, quem decide), dá uma nota e uma temperatura e, quando o lead está qualificado, passa o negócio para o Comercial pelo rodízio, com um resumo. Tudo fica em **Configurações > SDR com IA** (só o Admin). A barra de partes tem sete abas, e o botão **Importar pacote** fica no topo (veja a parte 8).
 
 ## 1. Canais: onde a IA atua
 Cada canal (WhatsApp, WhatsApp oficial, chat do site, Instagram e Messenger; o e-mail fica de fora) tem um modo, que vale na hora:
@@ -48,6 +48,14 @@ Quando o lead para de responder, a IA pode retomá-lo sozinha, em até 5 tentati
 
 ## 7. Simulador
 Teste sem risco. Escreva como o lead escreveria; a IA responde com a configuração **salva** agora. Nada é enviado a ninguém e nada é gravado em contato ou negócio. A cada resposta aparecem os **critérios descobertos** (com a confiança), a **nota**, a **temperatura** e a **ação**: continuar, qualificado, desqualificado ou passar para uma pessoa. **Recomeçar** limpa a conversa. **Simular follow-up (o lead não respondeu)** mostra a próxima tentativa do follow-up. Os tokens do simulador contam no orçamento do mês.
+
+## 8. Importar pacote
+Quando a configuração vem pronta num arquivo (por exemplo, a persona, os artigos e os critérios de uma campanha), use **Importar pacote**, no topo de **Configurações > SDR com IA** (só o Admin).
+1. Escolha o arquivo `.json` (até 1 MB) ou cole o conteúdo no campo.
+2. Clique em **Conferir**: a tela mostra o que muda na persona e nas demais configurações, os artigos e critérios **novos**, **atualizados** e **inativados**, quantos ficam como estão e os avisos (campos que o pacote traz e o SDR não conhece são ignorados). Nada é gravado ainda. Se o arquivo tiver erro, a mensagem diz onde (por exemplo, `criterios[3].peso`).
+3. Clique em **Aplicar**. Tudo é gravado de uma vez: se algo falhar, nada muda.
+
+Como o pacote é aplicado: artigos e critérios são encontrados pelo **título** e pela **chave**; o que já existe é atualizado (cada artigo guarda a versão anterior, dá para restaurar em **Base de conhecimento**) e reativado, o que não existe é criado e o que o pacote manda inativar fica desativado. A ordem dos critérios segue a do pacote. Aplicar o mesmo pacote duas vezes não muda nada na segunda. A aplicação fica registrada na auditoria.
 
 Dicas:
 - Depois de mudar critérios ou a base, teste no simulador antes de ligar um canal em modo automático.

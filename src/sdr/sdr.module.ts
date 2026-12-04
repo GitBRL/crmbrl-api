@@ -18,6 +18,7 @@ import {
   OPCOES_SDR,
   OPCOES_SDR_PADRAO,
 } from './opcoes-sdr';
+import { PacoteSdrService } from './pacote-sdr.service';
 import { OrcamentoSdrService } from './orcamento-sdr.service';
 import { ProspeccoesSdrService } from './prospeccoes-sdr.service';
 import { SdrProspeccoesController } from './prospeccoes-sdr.controller';
@@ -59,6 +60,7 @@ import { TransicoesSdrService } from './transicoes-sdr.service';
   providers: [
     MotorSdr,
     ConfiguracaoSdrService,
+    PacoteSdrService,
     OrcamentoSdrService,
     QualificacaoSdrService,
     EfeitosSdrService,
