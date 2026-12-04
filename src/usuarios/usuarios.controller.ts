@@ -30,6 +30,10 @@ import {
   FiltroOpcoesDePessoasDto,
   OpcaoDePessoaDto,
 } from './dto/opcoes-de-pessoas.dto';
+import {
+  DefinirHorarioDeTrabalhoDto,
+  HorarioDeTrabalhoDto,
+} from './dto/horario-de-trabalho.dto';
 import { DefinirSenhaTemporariaDto } from './dto/senha-temporaria.dto';
 import {
   ConviteEnviadoDto,
@@ -145,6 +149,22 @@ export class UsuariosController {
     @Body() dto: AtualizarUsuarioDto,
   ): Promise<UsuarioDto> {
     return this.usuarios.atualizar(id, dto);
+  }
+
+  @Patch(':id/horario-de-trabalho')
+  @ApiOperation({
+    summary: 'Define o horário de trabalho da pessoa (a própria ou o Admin)',
+    description:
+      'R6.10: mesmo formato da janela do follow-up do SDR; usado para sombrear horas livres e ocupadas na agenda. `null` volta ao padrão (seg–sex 08:00–18:00, America/Sao_Paulo). Outra pessoa que não o Admin: 403.',
+  })
+  @ApiOkResponse({ type: HorarioDeTrabalhoDto })
+  @ApiRespostasDeErro(400, 403, 404)
+  definirHorarioDeTrabalho(
+    @UsuarioAtual() usuario: UsuarioAutenticado,
+    @Param('id', ParseIdPipe) id: string,
+    @Body() dto: DefinirHorarioDeTrabalhoDto,
+  ): Promise<HorarioDeTrabalhoDto> {
+    return this.usuarios.definirHorarioDeTrabalho(usuario, id, dto);
   }
 
   @Post(':id/senha-temporaria')

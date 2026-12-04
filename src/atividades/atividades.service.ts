@@ -46,6 +46,7 @@ import { lerDataHora } from './dto/transformacoes';
 import type { AcessoAosFunis } from '../funis/acesso-funis';
 import { funisAcessiveis } from '../funis/acessos-no-banco';
 import { registrarPrimeiraInteracao } from '../funis/primeira-interacao';
+import { AgendaService } from './agenda.service';
 import { FUSO_HORARIO_DAS_ATIVIDADES } from './fuso-horario';
 import {
   condicaoAguardandoResultado,
@@ -203,6 +204,7 @@ export class AtividadesService {
     private readonly prisma: PrismaService,
     private readonly auditoria: AuditoriaService,
     private readonly eventos: EventosDominioService,
+    private readonly agenda: AgendaService,
   ) {}
 
   /** R6.1, R6.2 — cria a atividade (a nota já nasce concluída). */
@@ -278,7 +280,35 @@ export class AtividadesService {
       }
       return atividade;
     });
-    return this.carregarResposta(criada.id, usuario);
+    return this.comConflitos(
+      await this.carregarResposta(criada.id, usuario),
+      usuario,
+    );
+  }
+
+  /**
+   * R6.9 — reunião pendente: junta o aviso de conflito (não bloqueia) à
+   * resposta de criar/editar.
+   */
+  private async comConflitos(
+    resposta: AtividadeDto,
+    usuario: UsuarioAutenticado,
+  ): Promise<AtividadeDto> {
+    if (
+      resposta.tipo !== 'REUNIAO' ||
+      resposta.status !== 'PENDENTE' ||
+      !resposta.inicioEm ||
+      !resposta.fimEm
+    ) {
+      return resposta;
+    }
+    resposta.conflitos = await this.agenda.conflitosDaReuniao(usuario, {
+      responsavelId: resposta.responsavel.id,
+      inicioEm: new Date(resposta.inicioEm),
+      fimEm: new Date(resposta.fimEm),
+      ignorarId: resposta.id,
+    });
+    return resposta;
   }
 
   /** R6.6 — `resultadoReuniao` e `novaData` só valem ao criar uma reunião já concluída. */
@@ -540,7 +570,7 @@ export class AtividadesService {
         relacionados: relacionadosDe(atualizada),
       });
     });
-    return this.carregarResposta(id, usuario);
+    return this.comConflitos(await this.carregarResposta(id, usuario), usuario);
   }
 
   /**

@@ -21,7 +21,14 @@ import type { UsuarioAutenticado } from '../auth/usuario-autenticado';
 import { ApiRespostasDeErro } from '../comum/erros/documentacao-erros';
 import { ApiRespostaPaginada, type Pagina } from '../comum/paginacao/paginacao';
 import { ParseIdPipe } from '../comum/validacao/parse-id.pipe';
+import { AgendaService } from './agenda.service';
 import { AtividadesService } from './atividades.service';
+import {
+  AgendaDto,
+  ConflitosDto,
+  FiltroAgendaDto,
+  FiltroConflitosDto,
+} from './dto/agenda.dto';
 import { AtividadeDto, AtividadesAgrupadasDto } from './dto/atividade.dto';
 import { AtualizarAtividadeDto } from './dto/atualizar-atividade.dto';
 import { ConcluirAtividadeDto } from './dto/concluir-atividade.dto';
@@ -41,7 +48,10 @@ import {
 @ApiRespostasDeErro(401)
 @Controller('atividades')
 export class AtividadesController {
-  constructor(private readonly atividades: AtividadesService) {}
+  constructor(
+    private readonly atividades: AtividadesService,
+    private readonly agenda: AgendaService,
+  ) {}
 
   @Post()
   @ApiOperation({
@@ -89,6 +99,39 @@ export class AtividadesController {
     @Query() filtro: FiltroAgrupadasDto,
   ): Promise<AtividadesAgrupadasDto> {
     return this.atividades.agrupar(usuario, filtro);
+  }
+
+  @Get('agenda')
+  @ApiOperation({
+    summary:
+      'Agenda dos times: pessoas visíveis e atividades com horário (R6.8)',
+    description:
+      'Atividades PENDENTES e CONCLUÍDAS no período (reunião: início–fim; as demais: bloco de 30 min no vencimento); canceladas e notas ficam de fora. ' +
+      'Visibilidade da R6.4 para as atividades e da R1.5 para as pessoas (membro: só ele; líder: ele e os liderados; C-level e Admin: todos). ' +
+      'Filtros: `usuarioIds`, `setorId`, `tipos`. Período máximo de 42 dias (400).',
+  })
+  @ApiOkResponse({ type: AgendaDto })
+  @ApiRespostasDeErro(400)
+  agendaDosTimes(
+    @UsuarioAtual() usuario: UsuarioAutenticado,
+    @Query() filtro: FiltroAgendaDto,
+  ): Promise<AgendaDto> {
+    return this.agenda.agenda(usuario, filtro);
+  }
+
+  @Get('conflitos')
+  @ApiOperation({
+    summary: 'Pré-checa conflito de horário de uma reunião (R6.9)',
+    description:
+      'Reuniões pendentes do responsável que se sobrepõem a `inicioEm`–`fimEm` (encostar não conta), ignorando `ignorarId`. Só avisa; não bloqueia.',
+  })
+  @ApiOkResponse({ type: ConflitosDto })
+  @ApiRespostasDeErro(400)
+  conflitos(
+    @UsuarioAtual() usuario: UsuarioAutenticado,
+    @Query() filtro: FiltroConflitosDto,
+  ): Promise<ConflitosDto> {
+    return this.agenda.conflitos(usuario, filtro);
   }
 
   @Get(':id')
