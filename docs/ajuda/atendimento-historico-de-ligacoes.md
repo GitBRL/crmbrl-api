@@ -3,7 +3,7 @@ titulo: Histórico de ligações: filtrar, buscar no que foi dito, ouvir e ler a
 area: atendimento
 telas: [/atendimento/ligacoes, /atendimento/ligacoes/:ligacaoId, /contatos/:id, /bi/atendimento]
 papeis: Admin, C-level e líderes e membros de Comercial e CS (Marketing não usa o Atendimento). Cada pessoa vê só as ligações que o seu papel permite. Gravação, transcrição e resumo aparecem só nas ligações gravadas.
-palavras-chave: [histórico de ligações, ligações, aba ligações, buscar na transcrição, transcrição, gravação, ouvir gravação, resumo da ligação, ligação perdida, filtros, atendente, fila, período, linha do tempo, painel da ligação, BI]
+palavras-chave: [nova ligação, fazer ligação, ligar para cliente, histórico de ligações, ligações, aba ligações, buscar na transcrição, transcrição, gravação, ouvir gravação, resumo da ligação, ligação perdida, filtros, atendente, fila, período, linha do tempo, painel da ligação, BI]
 ---
 # Histórico de ligações: filtrar, buscar no que foi dito, ouvir e ler a transcrição
 
@@ -37,6 +37,14 @@ Clique numa linha para abrir o painel ao lado (no celular, ele ocupa a tela; a s
 - **Reprocessar:** o atendente da ligação, líderes e o Admin podem refazer a transcrição e o resumo se algo falhou.
 
 Depois do prazo de guarda definido pelo Admin no canal, o áudio e a transcrição são apagados; o registro da ligação, a duração e o resumo continuam.
+
+## Fazer uma nova ligação
+O botão **Nova ligação** fica no topo da tela (no celular aparece só o ícone do telefone). Ele fica desativado, com a dica "Nenhum canal de ligação disponível. Fale com o Admin.", quando a empresa não tem WhatsApp oficial com ligações nem 3C+ configurado.
+1. Procure o contato por nome, telefone ou e-mail, ou clique em **Novo contato** e informe nome e telefone. O contato precisa ter telefone; se não tiver, a janela avisa.
+2. Clique em **Continuar**. A janela mostra os meios disponíveis lado a lado: **Ligar pelo WhatsApp** (com o estado da permissão do cliente; se a empresa tem mais de um número com ligações, escolha o número antes) e **Ligar pelo 3C+**.
+3. Ao iniciar a ligação a janela se fecha e o painel de ligação assume. A ligação entra na lista sozinha, sem precisar atualizar a página.
+
+O WhatsApp não oficial (QR Code) não faz ligações. Se o cliente ainda não deu permissão para ligar pelo WhatsApp oficial, a própria janela permite **Pedir permissão** (veja `atendimento-ligacoes.md`).
 
 ## Onde mais as ligações aparecem
 - **Linha do tempo do contato e da empresa:** cada ligação entra com o resultado, a duração e o resumo. O filtro **Ligações** mostra só elas. **Ouvir e ler a transcrição** abre o painel ali mesmo; **Abrir a ligação** leva à tela completa.
