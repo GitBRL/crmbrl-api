@@ -2236,7 +2236,13 @@ describe('Ligações pelo WhatsApp oficial (e2e)', () => {
       expect(
         (await ana.get('/api/v1/ligacoes/canais').expect(200)).body,
       ).toEqual([
-        { id: canalId, nome: 'WhatsApp oficial', botaoVisivel: true },
+        {
+          id: canalId,
+          nome: 'WhatsApp oficial',
+          botaoVisivel: true,
+          provedor: 'WHATSAPP',
+          numeroId: null,
+        },
       ]);
     });
 

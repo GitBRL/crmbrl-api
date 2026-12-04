@@ -58,6 +58,11 @@ export interface ConfiguracaoDoNumero {
   recusarLigacoes: boolean;
   /** Texto enviado ao contato quando a ligação é recusada (`null` = só recusa, sem mensagem). */
   mensagemLigacao: string | null;
+  /**
+   * G14 (R13.31): "Fazer e atender ligações pelo CRM" (serviço `ligacoes-wa`). Ligada, a recusa
+   * automática (`recusarLigacoes`) não vale. Só muda pelas rotas `/whatsapp/numeros/:id/ligacoes`.
+   */
+  ligacoesAtivas: boolean;
 }
 
 /** Tamanho máximo da mensagem enviada ao recusar uma ligação. */
@@ -76,6 +81,7 @@ export const CONFIGURACAO_PADRAO: Readonly<ConfiguracaoDoNumero> = {
   pausaAutomatica: false,
   recusarLigacoes: false,
   mensagemLigacao: MENSAGEM_LIGACAO_PADRAO,
+  ligacoesAtivas: false,
 };
 
 /** A configuração do JSON gravado, com os padrões no que faltar e os valores dentro das faixas. */
@@ -106,6 +112,7 @@ export function lerConfiguracao(json: unknown): ConfiguracaoDoNumero {
     pausaAutomatica: booleano('pausaAutomatica'),
     recusarLigacoes: booleano('recusarLigacoes'),
     mensagemLigacao: mensagemDaLigacao(dados.mensagemLigacao),
+    ligacoesAtivas: booleano('ligacoesAtivas'),
   };
 }
 

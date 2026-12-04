@@ -47,7 +47,12 @@ export function dadosDoEventoDeLigacao(
   const dados: Record<string, unknown> = {
     ligacaoId: ligacao.id,
     canalId: ligacao.canalId,
-    canalTipo: ligacao.provedor === 'WHATSAPP' ? 'WHATSAPP_OFICIAL' : null,
+    canalTipo:
+      ligacao.provedor === 'WHATSAPP'
+        ? 'WHATSAPP_OFICIAL'
+        : ligacao.provedor === 'WHATSAPP_NAO_OFICIAL'
+          ? 'WHATSAPP'
+          : null,
     provedor: ligacao.provedor,
     negocioId: ligacao.negocioId,
     contatoId: ligacao.contatoId,

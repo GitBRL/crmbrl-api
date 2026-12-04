@@ -694,7 +694,7 @@ export class GerenciadorDeNumeros
   }
 
   /**
-   * Ligação recebida (R13.30): com a recusa ligada no número, recusa a chamada
+   * Ligação recebida (R13.30): com a recusa ligada no número (e sem as ligações pelo CRM, R13.31), recusa a chamada
    * (falha ao recusar não derruba nada: segue com `rejeitada: false`) e publica
    * o evento para a API registrar na conversa.
    */
@@ -705,9 +705,16 @@ export class GerenciadorDeNumeros
     const numero = await this.numero(numeroId);
     const ativa = this.ativas.get(numeroId);
     let rejeitada = false;
+    const configuracao = lerConfiguracao(numero.configuracao);
+    // G14 (R13.31): com "ligações pelo CRM" e o aparelho de ligações conectado, a ligação de voz toca no CRM.
+    const tocaNoCrm =
+      !ligacao.video &&
+      configuracao.ligacoesAtivas &&
+      numero.ligacoesEstado === 'CONECTADO';
     if (
       !ligacao.offline &&
-      lerConfiguracao(numero.configuracao).recusarLigacoes &&
+      configuracao.recusarLigacoes &&
+      !tocaNoCrm &&
       ativa
     ) {
       try {

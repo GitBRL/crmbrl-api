@@ -33,6 +33,8 @@ export type EventoDaLigacao =
   | { tipo: 'cliente_recusou' }
   /** Recebida: o atendente atendeu e a Meta aceitou (`accept` 200). */
   | { tipo: 'atendida_pelo_atendente' }
+  /** Recebida (WhatsApp não oficial, R13.31): alguém atendeu no celular do número. */
+  | { tipo: 'atendida_no_celular' }
   /**
    * Webhook `terminate`. `atendida` = veio com `start_time`/`duration`;
    * `falhou` = `status: FAILED`. `canceladaPorNos` = o atendente mandou o terminate.
@@ -45,6 +47,8 @@ export type EventoDaLigacao =
       /** Recebida: já passou do fim do tempo de toque (a Meta desistiu esperando). */
       toqueVencido?: boolean;
       motivoDaFalha?: MotivoDaLigacao;
+      /** Recebida não atendida: motivo no lugar de `cliente_desligou` (ex.: `recusada_no_celular`). */
+      motivoSemAtender?: MotivoDaLigacao;
     }
   /** Recebida: o tempo de toque acabou sem ninguém atender. */
   | { tipo: 'tempo_de_toque_esgotado' }
@@ -139,6 +143,10 @@ export function decidir(
       return recebida && atual === 'TOCANDO'
         ? aplicar('EM_ANDAMENTO')
         : ignorar(recebida ? 'retrocesso' : 'invalido');
+    case 'atendida_no_celular':
+      return recebida && atual === 'TOCANDO'
+        ? aplicar('EM_ANDAMENTO')
+        : ignorar(recebida ? 'retrocesso' : 'invalido');
     case 'tempo_de_toque_esgotado':
       return recebida && atual === 'TOCANDO'
         ? aplicar('PERDIDA', 'tempo_esgotado')
@@ -203,7 +211,9 @@ function decidirTerminate(
   if (recebida) {
     return aplicar(
       'PERDIDA',
-      evento.toqueVencido ? 'tempo_esgotado' : 'cliente_desligou',
+      evento.toqueVencido
+        ? 'tempo_esgotado'
+        : (evento.motivoSemAtender ?? 'cliente_desligou'),
     );
   }
   return evento.canceladaPorNos

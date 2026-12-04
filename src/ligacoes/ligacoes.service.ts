@@ -56,8 +56,11 @@ import {
   TOLERANCIA_DE_DESCONEXAO_S,
   VIGIA_DA_LIGACAO_FEITA_S,
   canalDaLigacao,
+  ehNaoOficial,
   exigirWhatsapp,
+  PROVEDORES_WHATSAPP,
 } from './ligacoes.constantes';
+import { ClienteLigacoesWa } from './nao-oficial/cliente-ligacoes-wa';
 import type {
   AnotarLigacaoDto,
   LigacaoDto,
@@ -112,6 +115,7 @@ export class LigacoesService implements OnModuleInit {
     private readonly permissoes: PermissoesDeLigacaoService,
     private readonly graph: GraphLigacoes,
     private readonly eventosDeLigacao: EventosDeLigacaoService,
+    private readonly ligacoesWa: ClienteLigacoesWa,
     @Inject(AMBIENTE) private readonly ambiente: Ambiente,
   ) {}
 
@@ -150,13 +154,34 @@ export class LigacoesService implements OnModuleInit {
     return resultado;
   }
 
-  /** `POST /calls` (reject, terminate…) com o token do canal. */
+  /**
+   * `POST /calls` (reject, terminate…) com o token do canal. No canal do WhatsApp não oficial (G14,
+   * R13.31) a ação vai ao serviço `ligacoes-wa` (reject → recusar, terminate → desligar, accept → atender).
+   */
   async agirNaMeta(
     canalId: string,
     acao: AcaoDeChamada,
     idMeta: string,
     sdp?: string,
   ): Promise<void> {
+    const numero = await this.prisma.whatsappNumero.findUnique({
+      where: { canalId },
+      select: { id: true },
+    });
+    if (numero) {
+      if (acao === 'pre_accept') {
+        return;
+      }
+      await this.ligacoesWa.agir(
+        idMeta,
+        acao === 'reject'
+          ? 'recusar'
+          : acao === 'accept'
+            ? 'atender'
+            : 'desligar',
+      );
+      return;
+    }
     const canal = await this.config.canalOficial(canalId);
     const { token, phoneNumberId } = await this.config.credenciais(canal);
     await this.graph.agir(token, phoneNumberId, acao, idMeta, sdp);
@@ -259,7 +284,7 @@ export class LigacoesService implements OnModuleInit {
         quando: agora,
       });
     }
-    if (decisao.estado === 'EM_ANDAMENTO') {
+    if (decisao.estado === 'EM_ANDAMENTO' && !ehNaoOficial(ligacao)) {
       // Ligação conectada: zera a contagem de pedidos e de "sem resposta" (R29.4).
       await this.permissoes.contarDesfecho(
         tx,
@@ -356,7 +381,7 @@ export class LigacoesService implements OnModuleInit {
     }
 
     // Permissão: ligação feita sem resposta conta para a revogação; atendida zera (já feito ao entrar em andamento).
-    if (ligacao.direcao === 'FEITA') {
+    if (ligacao.direcao === 'FEITA' && !ehNaoOficial(ligacao)) {
       const semResposta =
         !atendida &&
         (ligacao.estado === 'RECUSADA' || ligacao.estado === 'SEM_RESPOSTA') &&
@@ -855,6 +880,10 @@ export class LigacoesService implements OnModuleInit {
         dados: { ligacaoId: ligacao.id, contatoId: ligacao.contatoId },
       });
     }
+    if (ehNaoOficial(ligacao)) {
+      // G14 (R13.31): no não oficial a perdida não manda mensagem automática.
+      return;
+    }
     const config = await this.config.ler(canalDaLigacao(ligacao));
     if (
       ligacao.estado === 'PERDIDA' &&
@@ -932,7 +961,7 @@ export class LigacoesService implements OnModuleInit {
     const emAndamento = await this.prisma.ligacao.findFirst({
       where: {
         atendenteId: usuario.id,
-        provedor: 'WHATSAPP',
+        provedor: { in: [...PROVEDORES_WHATSAPP] },
         estado: { in: [...ESTADOS_ATIVOS] },
       },
       include: INCLUIR_LIGACAO,
@@ -1116,7 +1145,7 @@ export class LigacoesService implements OnModuleInit {
     const ligacao = await this.prisma.ligacao.findFirst({
       where: {
         atendenteId: usuarioId,
-        provedor: 'WHATSAPP',
+        provedor: { in: [...PROVEDORES_WHATSAPP] },
         estado: { in: [...ESTADOS_ATIVOS] },
       },
       select: { id: true },

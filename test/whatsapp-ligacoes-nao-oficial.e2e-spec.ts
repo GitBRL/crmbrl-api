@@ -295,6 +295,40 @@ describe('WhatsApp — ligações no canal não oficial (e2e)', () => {
       .expect(400);
   });
 
+  it('cenário 498 — R13.31 — com "ligações pelo CRM" ligadas e o aparelho conectado, a recusa automática não vale e não há aviso da G8; vídeo segue a G8', async () => {
+    const { canal, numero, admin } = await numeroConectado();
+    await configurar(admin, numero.id, { recusarLigacoes: true });
+    const atual = await t.prisma.whatsappNumero.findUniqueOrThrow({
+      where: { id: numero.id },
+    });
+    await t.prisma.whatsappNumero.update({
+      where: { id: numero.id },
+      data: {
+        configuracao: {
+          ...(atual.configuracao as Record<string, unknown>),
+          ligacoesAtivas: true,
+        },
+        ligacoesEstado: 'CONECTADO',
+      },
+    });
+    const { rejeitada } = await ligar(numero.id);
+    expect(rejeitada).toBe(false);
+    expect(await avisos(canal.id)).toHaveLength(0);
+    expect(await saidas(canal.id)).toHaveLength(0);
+    // Vídeo não toca no CRM: recusa e avisa como antes.
+    const video = await ligar(numero.id, { video: true, idChamada: 'VIDEO-1' });
+    expect(video.rejeitada).toBe(true);
+    expect(await avisos(canal.id)).toHaveLength(1);
+    // Aparelho de ligações desconectado: volta a valer a G8.
+    await t.prisma.whatsappNumero.update({
+      where: { id: numero.id },
+      data: { ligacoesEstado: 'DESCONECTADO' },
+    });
+    expect((await ligar(numero.id, { idChamada: 'VOZ-2' })).rejeitada).toBe(
+      true,
+    );
+  });
+
   it('cenário 465 — R13.30 — ligação de vídeo usa "vídeo" no aviso e no metadado', async () => {
     const { canal, numero } = await numeroConectado();
     await ligar(numero.id, { video: true });
