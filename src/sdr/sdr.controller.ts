@@ -11,7 +11,7 @@ import {
   Put,
   Query,
 } from '@nestjs/common';
-import { ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiBody, ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Papeis, UsuarioAtual } from '../auth/decorators';
 import type { UsuarioAutenticado } from '../auth/usuario-autenticado';
 import { ApiRespostasDeErro } from '../comum/erros/documentacao-erros';
@@ -30,6 +30,7 @@ import {
   ReordenarCriteriosSdrDto,
   TurnoDoSimuladorSdrDto,
 } from './dto/sdr.dto';
+import { PacoteSdrService } from './pacote-sdr.service';
 import { OrcamentoSdrService } from './orcamento-sdr.service';
 import { SimuladorSdrService } from './simulador-sdr.service';
 
@@ -49,6 +50,7 @@ export class SdrConfiguracaoController {
     private readonly orcamento: OrcamentoSdrService,
     private readonly simulador: SimuladorSdrService,
     private readonly conversas: ConversasSdrService,
+    private readonly pacote: PacoteSdrService,
   ) {}
 
   @Get('configuracao')
@@ -68,6 +70,36 @@ export class SdrConfiguracaoController {
     @Body() dto: AtualizarConfiguracaoSdrDto,
   ) {
     return this.configuracao.atualizar(u, dto);
+  }
+
+  @Post('pacote/previa')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary:
+      'Confere o pacote do SDR (configuração, artigos e critérios) e devolve o que mudaria, sem gravar (R31.28)',
+  })
+  @ApiBody({ schema: { type: 'object' } })
+  @ApiRespostasDeErro(400, 422)
+  previaDoPacote(
+    @UsuarioAtual() u: UsuarioAutenticado,
+    @Body() corpo: Record<string, unknown>,
+  ) {
+    return this.pacote.previa(u, corpo);
+  }
+
+  @Post('pacote/aplicar')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary:
+      'Aplica o pacote do SDR numa transação só (tudo ou nada; auditado) e devolve o resumo (R31.28)',
+  })
+  @ApiBody({ schema: { type: 'object' } })
+  @ApiRespostasDeErro(400, 422)
+  aplicarPacote(
+    @UsuarioAtual() u: UsuarioAutenticado,
+    @Body() corpo: Record<string, unknown>,
+  ) {
+    return this.pacote.aplicar(u, corpo);
   }
 
   @Get('canais')

@@ -184,7 +184,7 @@ export function lerRegras(json: Prisma.JsonValue): RegrasDePassagem {
   };
 }
 
-function geralDe(c: SdrConfiguracao): ConfiguracaoGeralSdr {
+export function geralDe(c: SdrConfiguracao): ConfiguracaoGeralSdr {
   return {
     nomeAssistente: c.nomeAssistente,
     tom: c.tom,
@@ -402,7 +402,19 @@ export class ConfiguracaoSdrService {
     dto: AtualizarConfiguracaoSdrDto,
   ): Promise<ConfiguracaoGeralSdr> {
     await this.garantir();
-    const atualizada = await this.prisma.$transaction(async (tx) => {
+    const atualizada = await this.prisma.$transaction((tx) =>
+      this.atualizarNaTx(tx, usuario, dto),
+    );
+    return geralDe(atualizada);
+  }
+
+  /** O corpo de `atualizar` dentro de uma transação do chamador (o pacote do SDR, R31.28). */
+  async atualizarNaTx(
+    tx: Tx,
+    usuario: UsuarioAutenticado,
+    dto: AtualizarConfiguracaoSdrDto,
+  ): Promise<SdrConfiguracao> {
+    {
       await travarChave(tx, 'sdr-configuracao');
       const antes = await tx.sdrConfiguracao.findUniqueOrThrow({
         where: { chave: CHAVE_DA_CONFIGURACAO },
@@ -505,8 +517,7 @@ export class ConfiguracaoSdrService {
         });
       }
       return depois;
-    });
-    return geralDe(atualizada);
+    }
   }
 
   // -------------------------------------------------------------------------
@@ -746,7 +757,18 @@ export class ConfiguracaoSdrService {
     dto: CriarArtigoSdrDto,
   ): Promise<ArtigoDoSdr> {
     await this.garantir();
-    const criado = await this.prisma.$transaction(async (tx) => {
+    const criado = await this.prisma.$transaction((tx) =>
+      this.criarArtigoNaTx(tx, usuario, dto),
+    );
+    return artigoDe(criado);
+  }
+
+  async criarArtigoNaTx(
+    tx: Tx,
+    usuario: UsuarioAutenticado,
+    dto: CriarArtigoSdrDto,
+  ): Promise<SdrArtigo> {
+    {
       await travarChave(tx, 'sdr-artigos');
       const total = await tx.sdrArtigo.count({ where: { excluidoEm: null } });
       if (total >= LIMITES_DO_SDR.artigos) {
@@ -783,8 +805,7 @@ export class ConfiguracaoSdrService {
         dados: { regra: REGRA_SDR, baseVersao, ativo: artigo.ativo },
       });
       return artigo;
-    });
-    return artigoDe(criado);
+    }
   }
 
   async atualizarArtigo(
@@ -792,7 +813,19 @@ export class ConfiguracaoSdrService {
     id: string,
     dto: AtualizarArtigoSdrDto,
   ): Promise<ArtigoDoSdr> {
-    const atualizado = await this.prisma.$transaction(async (tx) => {
+    const atualizado = await this.prisma.$transaction((tx) =>
+      this.atualizarArtigoNaTx(tx, usuario, id, dto),
+    );
+    return artigoDe(atualizado);
+  }
+
+  async atualizarArtigoNaTx(
+    tx: Tx,
+    usuario: UsuarioAutenticado,
+    id: string,
+    dto: AtualizarArtigoSdrDto,
+  ): Promise<SdrArtigo> {
+    {
       await travarChave(tx, 'sdr-artigos');
       const antes = await tx.sdrArtigo.findFirst({
         where: { id, excluidoEm: null },
@@ -849,8 +882,7 @@ export class ConfiguracaoSdrService {
         });
       }
       return depois;
-    });
-    return artigoDe(atualizado);
+    }
   }
 
   async excluirArtigo(usuario: UsuarioAutenticado, id: string): Promise<void> {
@@ -957,6 +989,17 @@ export class ConfiguracaoSdrService {
     dto: CriarCriterioSdrDto,
   ): Promise<CriterioDoSdr> {
     await this.garantir();
+    const criado = await this.prisma.$transaction((tx) =>
+      this.criarCriterioNaTx(tx, usuario, dto),
+    );
+    return criterioDe(criado);
+  }
+
+  async criarCriterioNaTx(
+    tx: Tx,
+    usuario: UsuarioAutenticado,
+    dto: CriarCriterioSdrDto,
+  ): Promise<SdrCriterio> {
     const chave = normalizarChave(dto.chave);
     if (!/^[a-z][a-z0-9_]{1,39}$/.test(chave)) {
       throw campoInvalido(
@@ -968,7 +1011,7 @@ export class ConfiguracaoSdrService {
     const alvo = dto.alvo ?? 'NENHUM';
     const opcoes = validarOpcoes(tipo, dto.opcoes);
     const campo = validarDestinoDoCriterio(alvo, dto.campo);
-    const criado = await this.prisma.$transaction(async (tx) => {
+    {
       await travarChave(tx, 'sdr-criterios');
       const total = await tx.sdrCriterio.count({ where: { excluidoEm: null } });
       if (total >= LIMITES_DO_SDR.criterios) {
@@ -1019,8 +1062,7 @@ export class ConfiguracaoSdrService {
         },
       });
       return criterio;
-    });
-    return criterioDe(criado);
+    }
   }
 
   async atualizarCriterio(
@@ -1028,7 +1070,19 @@ export class ConfiguracaoSdrService {
     id: string,
     dto: AtualizarCriterioSdrDto,
   ): Promise<CriterioDoSdr> {
-    const atualizado = await this.prisma.$transaction(async (tx) => {
+    const atualizado = await this.prisma.$transaction((tx) =>
+      this.atualizarCriterioNaTx(tx, usuario, id, dto),
+    );
+    return criterioDe(atualizado);
+  }
+
+  async atualizarCriterioNaTx(
+    tx: Tx,
+    usuario: UsuarioAutenticado,
+    id: string,
+    dto: AtualizarCriterioSdrDto,
+  ): Promise<SdrCriterio> {
+    {
       await travarChave(tx, 'sdr-criterios');
       const antes = await tx.sdrCriterio.findFirst({
         where: { id, excluidoEm: null },
@@ -1086,8 +1140,7 @@ export class ConfiguracaoSdrService {
         });
       }
       return depois;
-    });
-    return criterioDe(atualizado);
+    }
   }
 
   async excluirCriterio(

@@ -2941,11 +2941,38 @@ cliente e a mesma chamada do assistente (R25). Nos testes e no ambiente dos agen
   - **LGPD (R4.6):** a prévia e as listas mostram só o nome e o telefone mascarado; a exportação do titular traz as
     prospecções em que o contato entrou (`sdr.prospeccoes`); anonimizar apaga a resposta das decisões como já é feito.
 
+- **R31.28** **Pacote do SDR** (fatia G9, pedido do usuário em 04/12/2026; ajuda `docs/ajuda/configuracoes-sdr-ia.md`,
+  seção "Importar pacote"). O Admin aplica pela tela, de uma vez, um arquivo JSON (até 1 MB) com a configuração,
+  os artigos e os critérios do SDR: `{ configuracao, artigos[{titulo, conteudo}], criterios[{chave, rotulo, instrucao,
+  tipo, opcoes, alvo, campo, peso, obrigatorio, ordem}], criteriosDoModeloParaInativar[chave], artigosParaInativar[titulo] }`
+  (tudo opcional; `versao` é só anotação). Código: `PacoteSdrService` (rotas) e `src/sdr/pacote-sdr.ts` (leitura e resumo).
+  - **Rotas (só Admin, como `PUT /sdr/configuracao`; os outros papéis recebem 403).** `POST /sdr/pacote/previa` confere
+    tudo e devolve o resumo **sem gravar**; `POST /sdr/pacote/aplicar` grava e devolve o mesmo resumo. Resumo:
+    `configuracao.alteracoes[{campo, antes, depois}]` (textos longos cortados em 80 caracteres), `artigos` e
+    `criterios` com `novos[]`, `atualizados[]`, `inativados[]` e `mantidos` (quantos já existentes não mudaram) e `avisos[]`.
+  - **Validação única.** A estrutura segue os DTOs de `/sdr/configuracao`, `/sdr/artigos` e `/sdr/criterios`; o conteúdo
+    (follow-up, destino do critério, opções, limites de 100 artigos e 30 critérios, faixas) passa pelas **mesmas operações**
+    do serviço de configuração (a prévia executa tudo e desfaz a transação). Erro de pacote é **400** dizendo onde está
+    (`criterios[3].peso: …`, `configuracao.followUp.…`); título repetido, chave repetida e item que está ao mesmo tempo na
+    lista e na lista a inativar também são 400. Campos que o pacote não conhece são **ignorados** e viram avisos.
+  - **Aplicar é tudo ou nada**, numa transação. Configuração: grava os campos enviados (o `followUp` inteiro inclusive).
+    Artigos: casa pelo **título** (sem diferença de maiúsculas nem de espaços nas pontas); o existente tem o conteúdo
+    atualizado e é **reativado** (cada mudança gera versão, como na edição normal); o novo nasce ativo; os de
+    `artigosParaInativar` ficam **inativos** (rascunho); os demais não mudam. Critérios: casa pela **chave**; o existente
+    é atualizado por inteiro e ativado; o novo é criado; os de `criteriosDoModeloParaInativar` ficam inativos; a ordem
+    final é a do pacote (empate pela posição na lista), com os demais critérios depois, na ordem em que estavam. Nome
+    não encontrado em uma lista de inativar vira aviso.
+  - **Idempotente:** aplicar o mesmo pacote de novo não cria nem muda nada (2ª vez: tudo vazio no resumo).
+  - **Auditoria:** um registro `sdr.pacote-aplicado` ("SDR: pacote aplicado …") com o resumo, sem os textos longos
+    (mais os registros normais de cada artigo e critério alterado).
+  - Limite do texto "tom" da persona passou de 400 para **600** caracteres (o pacote da Bee tem 450).
+
 ### Matriz de acesso — SDR com IA
 
 | Recurso | Admin | C-level | Líder | Membro | Marketing |
 | --- | --- | --- | --- | --- | --- |
 | Configurar (geral, canais, base, critérios, orçamento, follow-up e template do follow-up), simulador, uso e registro de decisões (R31.15–R31.21, R31.26) | ✓ | — | — | — | — |
+| Importar pacote (prévia e aplicar, R31.28) | ✓ | — (403) | — (403) | — (403) | — (403) |
 | Estado do SDR na conversa, linha do tempo, "Assumir" e "Devolver para a IA" (R31.7) | todas | todas | as que vê (R12) | as que vê | — (403) |
 | Aprovar ou descartar a sugestão (R31.3) | todas | todas | as que vê | as que vê | — |
 | Cartão de qualificação do contato e do negócio (R31.14) | ✓ | ✓ | como as telas | como as telas | como as telas |
@@ -3132,6 +3159,20 @@ unidade em `src/sdr/prospeccao.spec.ts`.
 457. As ações da prospecção seguem o papel de quem consulta: o C-level recebe tudo `false` (R31.27).
 458. Individual com clique repetido (em sequência e ao mesmo tempo): 200 com o item que já existe, sem criar outra
      prospecção nem mandar duas mensagens (R31.27).
+
+### Cenários de aceitação (G9, pacote do SDR)
+
+Continuam a numeração (até o 474); cada um tem teste automatizado ("cenário N" no nome) em
+`test/sdr-pacote.e2e-spec.ts` (pacotes reais em `test/fixtures/pacote-sdr-*.json`); a leitura, o resumo e os erros por
+caminho têm testes de unidade em `src/sdr/pacote-sdr.spec.ts`.
+
+475. A prévia valida e resume (configuração, artigos e critérios novos, atualizados e inativados, avisos) sem gravar nem auditar (R31.28).
+476. Aplicar cria, atualiza e inativa: versão nova do artigo, artigo reativado, ordem dos critérios do pacote, auditoria sem texto longo (R31.28).
+477. Aplicar duas vezes: a segunda não cria nem altera nada (R31.28).
+478. Pacote inválido é 400 com o caminho do erro (`criterios[1].peso`) e nada muda (R31.28).
+479. Erro no meio da aplicação (follow-up inválido; critério com destino inválido) desfaz tudo (R31.28).
+480. Só o Admin usa as duas rotas; os outros papéis recebem 403 e nada muda (R31.28).
+481. Os pacotes reais da Bee e da BRL passam pela prévia e aplicam sem erro, e a segunda aplicação não traz nada novo (R31.28).
 
 ---
 

@@ -67,7 +67,7 @@ export const MAX_TOKENS_DO_TURNO = 8000;
 /** Limites da configuração (a tela valida igual). */
 export const LIMITES_DO_SDR = {
   nomeAssistente: { min: 2, max: 40 },
-  tom: { min: 3, max: 400 },
+  tom: { min: 3, max: 600 },
   apresentacao: { min: 5, max: 300 },
   mensagemPassagem: { min: 5, max: 500 },
   esperaAgrupamentoSegundos: { min: 0, max: 60 },
