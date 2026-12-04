@@ -219,6 +219,17 @@ export class UsuarioDoPerfilDto {
   @ApiPropertyOptional({ nullable: true, type: String })
   avatarUrl: string | null;
 
+  @ApiProperty({
+    type: 'object',
+    additionalProperties: true,
+    description:
+      'Horário de trabalho da agenda (R6.10): o definido ou o padrão. Edite em `PATCH /usuarios/{id}/horario-de-trabalho`.',
+  })
+  horarioDeTrabalho: Record<string, unknown>;
+
+  @ApiProperty({ description: 'Falso = usando o horário padrão.' })
+  horarioDeTrabalhoDefinido: boolean;
+
   @ApiPropertyOptional({ nullable: true, type: String })
   telefone: string | null;
 

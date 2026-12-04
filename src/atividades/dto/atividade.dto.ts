@@ -1,3 +1,4 @@
+import { ConflitoDto } from './agenda.dto';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   type Prisma,
@@ -230,6 +231,13 @@ export class AtividadeDto {
 
   @ApiProperty({ format: 'date-time' })
   criadoEm: string;
+
+  @ApiPropertyOptional({
+    type: [ConflitoDto],
+    description:
+      'R6.9: só ao criar ou editar uma reunião pendente — as outras reuniões pendentes do responsável que se sobrepõem. Aviso: não bloqueia.',
+  })
+  conflitos?: ConflitoDto[];
 
   @ApiProperty({ format: 'date-time' })
   atualizadoEm: string;

@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { horarioDeTrabalhoDe } from '../../atividades/agenda';
 import {
   nivelDoPapel,
   type NivelPapel,
@@ -151,6 +152,17 @@ export class UsuarioDto extends UsuarioResumoDto {
   @ApiPropertyOptional({ nullable: true, type: String })
   avatarUrl: string | null;
 
+  @ApiProperty({
+    type: 'object',
+    additionalProperties: true,
+    description:
+      'Horário de trabalho da agenda (R6.10): o definido ou o padrão (seg–sex 08:00–18:00, America/Sao_Paulo).',
+  })
+  horarioDeTrabalho: Record<string, unknown>;
+
+  @ApiProperty({ description: 'Falso = usando o horário padrão.' })
+  horarioDeTrabalhoDefinido: boolean;
+
   @ApiPropertyOptional({ nullable: true, type: String, format: 'date-time' })
   ultimoAcessoEm: string | null;
 
@@ -172,6 +184,10 @@ export class UsuarioDto extends UsuarioResumoDto {
       telefone: usuario.telefone,
       identificadorIntegracao: usuario.identificadorIntegracao,
       avatarUrl: usuario.avatarUrl,
+      horarioDeTrabalho: horarioDeTrabalhoDe(
+        usuario.horarioDeTrabalho,
+      ) as unknown as Record<string, unknown>,
+      horarioDeTrabalhoDefinido: usuario.horarioDeTrabalho !== null,
       ultimoAcessoEm: usuario.ultimoAcessoEm?.toISOString() ?? null,
       criadoEm: usuario.criadoEm.toISOString(),
       atualizadoEm: usuario.atualizadoEm.toISOString(),

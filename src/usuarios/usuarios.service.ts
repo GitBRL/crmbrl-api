@@ -1,4 +1,8 @@
 import { Injectable } from '@nestjs/common';
+import {
+  horarioDeTrabalhoDe,
+  validarHorarioDeTrabalho,
+} from '../atividades/agenda';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import { DoisFatoresService } from '../auth/dois-fatores/dois-fatores.service';
 import { SenhasService } from '../auth/senhas.service';
@@ -16,6 +20,7 @@ import {
 } from '../comum/dominio/papeis';
 import { nomeDoSetor } from '../comum/dominio/setores';
 import {
+  DadosInvalidosException,
   NaoEncontradoException,
   RegraVioladaException,
   SemPermissaoException,
@@ -47,6 +52,10 @@ import {
   type FiltroOpcoesDePessoasDto,
   OpcaoDePessoaDto,
 } from './dto/opcoes-de-pessoas.dto';
+import type {
+  DefinirHorarioDeTrabalhoDto,
+  HorarioDeTrabalhoDto,
+} from './dto/horario-de-trabalho.dto';
 import type { DefinirSenhaTemporariaDto } from './dto/senha-temporaria.dto';
 import {
   type ConviteDto,
@@ -281,6 +290,68 @@ export class UsuariosService {
    * (R1.3): o líder do novo papel (R1.2), os liderados e o último Admin (R1.4);
    * o novo setor precisa estar ativo (R1.9).
    */
+  /** R6.10 — o próprio usuário ou o Admin define o horário de trabalho (`null` = padrão). */
+  async definirHorarioDeTrabalho(
+    quem: UsuarioAutenticado,
+    id: string,
+    dto: DefinirHorarioDeTrabalhoDto,
+  ): Promise<HorarioDeTrabalhoDto> {
+    if (quem.id !== id && quem.papel !== 'ADMIN') {
+      throw new SemPermissaoException(
+        'Só a própria pessoa ou o Admin altera o horário de trabalho.',
+      );
+    }
+    let novo: Prisma.InputJsonObject | typeof Prisma.DbNull = Prisma.DbNull;
+    if (dto.horarioDeTrabalho !== null) {
+      const lido = validarHorarioDeTrabalho(dto.horarioDeTrabalho);
+      if ('erros' in lido) {
+        throw new DadosInvalidosException(lido.erros[0], {
+          campos: [{ campo: 'horarioDeTrabalho', mensagens: lido.erros }],
+        });
+      }
+      novo = lido.horario as unknown as Prisma.InputJsonObject;
+    }
+    return this.prisma.$transaction(async (tx) => {
+      const antes = await tx.usuario.findUnique({
+        where: { id },
+        select: {
+          id: true,
+          nome: true,
+          horarioDeTrabalho: true,
+          liderId: true,
+        },
+      });
+      if (!antes) {
+        throw new NaoEncontradoException('Usuário não encontrado.');
+      }
+      const depois = await tx.usuario.update({
+        where: { id },
+        data: { horarioDeTrabalho: novo },
+        select: { id: true, horarioDeTrabalho: true },
+      });
+      const alteracoes = calcularAlteracoes(antes, depois, [
+        'horarioDeTrabalho',
+      ] as const);
+      if (Object.keys(alteracoes).length > 0) {
+        await this.auditoria.registrar(tx, {
+          acao: 'usuario.atualizado',
+          entidade: 'usuario',
+          entidadeId: id,
+          resumo: `Horário de trabalho de ${antes.nome} atualizado`,
+          dados: { alteracoes },
+          relacionados: { usuario: antes.liderId },
+        });
+      }
+      return {
+        id,
+        horarioDeTrabalho: horarioDeTrabalhoDe(
+          depois.horarioDeTrabalho,
+        ) as unknown as Record<string, unknown>,
+        horarioDeTrabalhoDefinido: depois.horarioDeTrabalho !== null,
+      };
+    });
+  }
+
   async atualizar(id: string, dto: AtualizarUsuarioDto): Promise<UsuarioDto> {
     const telefone =
       dto.telefone === undefined ? undefined : lerTelefone(dto.telefone);

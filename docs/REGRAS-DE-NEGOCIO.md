@@ -483,6 +483,24 @@ converteu `LIDER_X` → (`LIDER`, `X`) e `X` → (`MEMBRO`, `X`).
   - DTO do negócio: `primeiraInteracao: {em, tipo, por: {id, nome, avatarUrl}|null} | null`;
     filtro `atendido=true|false` em `GET /negocios` (e no quadro). Tela: "Primeiro
     atendimento" na ficha do detalhe; "Ainda não atendido" quando nulo.
+- **R6.8** Agenda dos times (G12). `GET /atividades/agenda?de&ate&usuarioIds&setorId&tipos`
+  devolve `{usuarios, itens}`. Entram atividades `PENDENTE` e `CONCLUIDA` com horário no
+  período (`ate` exclusivo; no máximo 42 dias, senão 400): a reunião ocupa início–fim; as
+  demais, um bloco de 30 min a partir do vencimento. Canceladas, notas e atividades sem
+  horário ficam de fora. Filtros: pessoas (`usuarioIds`, repetido ou separado por vírgula),
+  setor (`setorId`) e `tipos`.
+- **R6.9** Quem aparece e o que se vê. As **pessoas** seguem a R1.5 (membro: só ele; líder: ele
+  e os liderados diretos; C-level e Admin: todos), só ativas; as **atividades**, a R6.4. Conflito:
+  criar ou mudar o horário/responsável de uma **reunião** devolve, junto com o resultado,
+  `conflitos: [{id, titulo, inicioEm, fimEm}]` — as outras reuniões **pendentes** do responsável
+  que se sobrepõem (encostar não conta; a própria é ignorada). É aviso, nunca bloqueio. A
+  pré-checagem é `GET /atividades/conflitos?responsavelId&inicioEm&fimEm&ignorarId`; a reunião
+  que quem pede não pode ver (R6.4) aparece com o título "Horário ocupado".
+- **R6.10** Horário de trabalho. `Usuario.horarioDeTrabalho` (JSON, opcional) no formato da janela
+  do follow-up do SDR (`{fusoHorario, dias:{"1":[{inicio,fim}]}}`, mesma validação); nulo = padrão
+  seg–sex 08:00–18:00, America/Sao_Paulo. `PATCH /usuarios/:id/horario-de-trabalho` (`null`
+  volta ao padrão): a própria pessoa ou o Admin (outros: 403), auditado em `usuario.atualizado`.
+  O valor em vigor sai em `GET /auth/eu`, nos usuários e na agenda.
 
 ## 7. Desligamento e encaminhamento
 

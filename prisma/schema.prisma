@@ -313,6 +313,8 @@ model Usuario {
   acessoAtivadoEm         DateTime? @map("acesso_ativado_em") @db.Timestamptz(3)
   avatarUrl               String?   @map("avatar_url")
   telefone                String?
+  /// Horário de trabalho da agenda (R6.8), no formato da janela do follow-up do SDR; nulo = padrão (seg–sex 08:00–18:00, America/Sao_Paulo).
+  horarioDeTrabalho       Json?     @map("horario_de_trabalho")
   /// Segredo TOTP cifrado (R10.3, R2.11). Com `doisFatoresAtivadoEm` nulo é só um segredo pendente de confirmação.
   doisFatoresSegredo      String?   @map("dois_fatores_segredo")
   /// Verificação em duas etapas ativa desde quando (R2.11); nulo = desligada.

@@ -1,3 +1,4 @@
+import { horarioDeTrabalhoDe } from '../atividades/agenda';
 import { Injectable } from '@nestjs/common';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import type { Ator } from '../comum/contexto/contexto-requisicao';
@@ -388,6 +389,10 @@ export class AuthService {
         nivel: nivelDoPapel(usuario.papel),
         lider: usuario.lider,
         avatarUrl: usuario.avatarUrl,
+        horarioDeTrabalho: horarioDeTrabalhoDe(
+          usuario.horarioDeTrabalho,
+        ) as unknown as Record<string, unknown>,
+        horarioDeTrabalhoDefinido: usuario.horarioDeTrabalho !== null,
         telefone: usuario.telefone,
         ultimoAcessoEm: usuario.ultimoAcessoEm?.toISOString() ?? null,
         doisFatoresAtivo: usuario.doisFatoresAtivadoEm !== null,

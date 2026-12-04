@@ -213,7 +213,7 @@ describe('Pacote do SDR com IA (e2e, R31.28)', () => {
     ruim2.criterios[0] = {
       ...ruim2.criterios[0],
       alvo: 'CONTATO',
-    } as (typeof ruim2.criterios)[0];
+    } as unknown as (typeof ruim2.criterios)[0];
     const r2 = await admin
       .post(`${API}/pacote/aplicar`)
       .send(ruim2)

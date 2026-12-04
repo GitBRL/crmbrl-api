@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { AgendaService } from './agenda.service';
 import { AtividadesController } from './atividades.controller';
 import { AtividadesService } from './atividades.service';
 import { LembretesAtividadesService } from './lembretes-atividades.service';
@@ -13,7 +14,7 @@ import { LembretesAtividadesService } from './lembretes-atividades.service';
  */
 @Module({
   controllers: [AtividadesController],
-  providers: [AtividadesService, LembretesAtividadesService],
-  exports: [AtividadesService, LembretesAtividadesService],
+  providers: [AtividadesService, AgendaService, LembretesAtividadesService],
+  exports: [AtividadesService, AgendaService, LembretesAtividadesService],
 })
 export class AtividadesModule {}
