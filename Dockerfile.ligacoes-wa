@@ -1,0 +1,49 @@
+# syntax=docker/dockerfile:1
+
+# Serviço ligacoes-wa com o motor REAL (G14, R13.31): WhatsApp Web num Chromium headless por número,
+# comandado por CDP (node dist/ligacoes/nao-oficial/motor-whatsapp-web/main.js). Usa só módulos
+# nativos do Node: a imagem final leva o dist compilado da API e o Chromium do Alpine, sem node_modules.
+#
+#   docker build -f Dockerfile.ligacoes-wa -t crmbrl-ligacoes-wa .
+#
+# Volume persistente em /dados (um perfil do Chrome por número pareado). Variáveis no README
+# ("Serviço ligacoes-wa"). Memória: ~300–500 MB por número conectado.
+
+# 1. Dependências completas (para compilar), como na imagem da API.
+FROM oven/bun:1-alpine AS dependencias
+WORKDIR /app
+COPY package.json bun.lock bunfig.toml ./
+RUN bun install --frozen-lockfile
+
+# 2. Build da API (o motor é compilado junto).
+FROM node:24-alpine AS build
+WORKDIR /app
+COPY --from=dependencias /app/node_modules ./node_modules
+COPY . .
+RUN npm run build
+
+# 3. Imagem final: Node 24 + Chromium + fontes mínimas.
+FROM node:24-alpine
+# chromium: o navegador do WhatsApp Web; ttf-freefont/font-noto-emoji: texto e emojis da página
+# (sem fontes o WhatsApp Web abre, mas com caixas no lugar das letras na captura de tela de diagnóstico).
+RUN apk add --no-cache chromium ttf-freefont font-noto-emoji \
+ && mkdir -p /dados && chown node:node /dados
+# Sandbox do Chromium: precisa de user namespaces, que o seccomp padrão do Docker e o Railway não
+# liberam. Sem ele o Chrome não abre; por isso a imagem roda sem sandbox (o container é a fronteira:
+# usuário não root, só abre web.whatsapp.com, DevTools preso ao 127.0.0.1). Onde o sandbox funcionar,
+# LIGACOES_WA_CHROME_SANDBOX=true. Ver README.
+ENV NODE_ENV=production \
+    LIGACOES_WA_DADOS=/dados \
+    LIGACOES_WA_PORTA=3300 \
+    LIGACOES_WA_CHROME=/usr/bin/chromium-browser \
+    LIGACOES_WA_CHROME_SANDBOX=false
+WORKDIR /app
+COPY --from=build /app/dist ./dist
+COPY docker-entrypoint.sh ./
+USER node
+VOLUME ["/dados"]
+EXPOSE 3300
+HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=3 \
+  CMD wget -q -O /dev/null "http://127.0.0.1:${LIGACOES_WA_PORTA:-3300}/saude" || exit 1
+ENTRYPOINT ["/bin/sh", "/app/docker-entrypoint.sh"]
+CMD ["ligacoes-wa"]

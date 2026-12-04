@@ -14,6 +14,7 @@ const PRODUCAO: VariaveisDeAmbiente = {
   ARQUIVOS_CHAVE: 'chave-do-minio',
   ARQUIVOS_SEGREDO: 'segredo-forte-do-minio',
   WHATSAPP_TOKEN_INTERNO: 't'.repeat(40),
+  LIGACOES_WA_TOKEN_INTERNO: 'l'.repeat(40),
 };
 
 describe('Ambiente — avisos de produção', () => {

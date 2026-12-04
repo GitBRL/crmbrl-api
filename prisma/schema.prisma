@@ -336,7 +336,7 @@ model Usuario {
   negociosCriados            Negocio[]                       @relation("NegocioCriadoPor")
   negociosPrimeiraInteracao  Negocio[]                       @relation("NegocioPrimeiraInteracaoPor")
   /// Onda T (R33): painéis de indicadores que a pessoa criou.
-  paineisIndicadores         PainelIndicadores[]              @relation("PainelIndicadoresDono")
+  paineisIndicadores         PainelIndicadores[]             @relation("PainelIndicadoresDono")
   movimentacoes              NegocioMovimentacao[]
   passagensResponsavelFixo   Passagem[]                      @relation("PassagemResponsavelFixo")
   regrasDistribuicaoUltimo   RegraDistribuicao[]             @relation("RegraDistribuicaoUltimo")
@@ -711,58 +711,58 @@ model Etapa {
 
 /// Negócio (oportunidade) num funil (R5.3). `status` deriva do tipo da etapa.
 model Negocio {
-  ligacoes             Ligacao[]
-  id                   String        @id @default(uuid()) @db.Uuid
+  ligacoes               Ligacao[]
+  id                     String                 @id @default(uuid()) @db.Uuid
   /// Padrão: nome do contato ou da empresa.
-  titulo               String
-  contatoId            String        @map("contato_id") @db.Uuid
-  contato              Contato       @relation(fields: [contatoId], references: [id], onDelete: Restrict)
-  empresaId            String?       @map("empresa_id") @db.Uuid
-  empresa              Empresa?      @relation(fields: [empresaId], references: [id], onDelete: SetNull)
-  funilId              String        @map("funil_id") @db.Uuid
-  funil                Funil         @relation(fields: [funilId], references: [id], onDelete: Restrict)
-  etapaId              String        @map("etapa_id") @db.Uuid
-  etapa                Etapa         @relation(fields: [etapaId], references: [id], onDelete: Restrict)
+  titulo                 String
+  contatoId              String                 @map("contato_id") @db.Uuid
+  contato                Contato                @relation(fields: [contatoId], references: [id], onDelete: Restrict)
+  empresaId              String?                @map("empresa_id") @db.Uuid
+  empresa                Empresa?               @relation(fields: [empresaId], references: [id], onDelete: SetNull)
+  funilId                String                 @map("funil_id") @db.Uuid
+  funil                  Funil                  @relation(fields: [funilId], references: [id], onDelete: Restrict)
+  etapaId                String                 @map("etapa_id") @db.Uuid
+  etapa                  Etapa                  @relation(fields: [etapaId], references: [id], onDelete: Restrict)
   /// Nulo = sem responsável (o membro da área pode assumir, R5.9).
-  responsavelId        String?       @map("responsavel_id") @db.Uuid
-  responsavel          Usuario?      @relation("NegocioResponsavel", fields: [responsavelId], references: [id], onDelete: SetNull)
-  status               StatusNegocio @default(ABERTO)
+  responsavelId          String?                @map("responsavel_id") @db.Uuid
+  responsavel            Usuario?               @relation("NegocioResponsavel", fields: [responsavelId], references: [id], onDelete: SetNull)
+  status                 StatusNegocio          @default(ABERTO)
   /// Em reais, ≥ 0, duas casas (CHECK).
-  valor                Decimal       @default(0) @db.Decimal(14, 2)
+  valor                  Decimal                @default(0) @db.Decimal(14, 2)
   /// Valor recorrente mensal, ≥ 0 (CHECK).
-  valorRecorrente      Decimal?      @map("valor_recorrente") @db.Decimal(14, 2)
-  previsaoFechamento   DateTime?     @map("previsao_fechamento") @db.Date
-  motivoPerda          String?       @map("motivo_perda")
-  ganhoEm              DateTime?     @map("ganho_em") @db.Timestamptz(3)
-  perdidoEm            DateTime?     @map("perdido_em") @db.Timestamptz(3)
+  valorRecorrente        Decimal?               @map("valor_recorrente") @db.Decimal(14, 2)
+  previsaoFechamento     DateTime?              @map("previsao_fechamento") @db.Date
+  motivoPerda            String?                @map("motivo_perda")
+  ganhoEm                DateTime?              @map("ganho_em") @db.Timestamptz(3)
+  perdidoEm              DateTime?              @map("perdido_em") @db.Timestamptz(3)
   /// Desde quando está na etapa atual.
-  etapaDesde           DateTime      @default(now()) @map("etapa_desde") @db.Timestamptz(3)
+  etapaDesde             DateTime               @default(now()) @map("etapa_desde") @db.Timestamptz(3)
   /// Ordenação fracionária no kanban (dentro da etapa).
-  posicao              Float         @default(0)
+  posicao                Float                  @default(0)
   /// Negócio que originou este por uma passagem (R5.7).
-  negocioOrigemId      String?       @map("negocio_origem_id") @db.Uuid
-  negocioOrigem        Negocio?      @relation("NegocioOrigem", fields: [negocioOrigemId], references: [id], onDelete: SetNull)
-  negociosDerivados    Negocio[]     @relation("NegocioOrigem")
-  origem               OrigemContato @default(MANUAL)
-  origemDetalhe        String?       @map("origem_detalhe")
+  negocioOrigemId        String?                @map("negocio_origem_id") @db.Uuid
+  negocioOrigem          Negocio?               @relation("NegocioOrigem", fields: [negocioOrigemId], references: [id], onDelete: SetNull)
+  negociosDerivados      Negocio[]              @relation("NegocioOrigem")
+  origem                 OrigemContato          @default(MANUAL)
+  origemDetalhe          String?                @map("origem_detalhe")
   /// `{ source, medium, campaign, term, content }` (tipo `Utm`).
-  utm                  Json?
+  utm                    Json?
   /// Reconversões registradas neste negócio (R5.6).
-  reconversoes         Int           @default(0)
-  ultimaReconversaoEm  DateTime?     @map("ultima_reconversao_em") @db.Timestamptz(3)
-  camposPersonalizados Json          @default("{}") @map("campos_personalizados")
+  reconversoes           Int                    @default(0)
+  ultimaReconversaoEm    DateTime?              @map("ultima_reconversao_em") @db.Timestamptz(3)
+  camposPersonalizados   Json                   @default("{}") @map("campos_personalizados")
   /// R6.7 — primeira ação de uma pessoa com o contato depois da criação do negócio (gravada uma vez).
-  primeiraInteracaoEm     DateTime?              @map("primeira_interacao_em") @db.Timestamptz(3)
-  primeiraInteracaoTipo   TipoPrimeiraInteracao? @map("primeira_interacao_tipo")
-  primeiraInteracaoPorId  String?                @map("primeira_interacao_por_id") @db.Uuid
-  primeiraInteracaoPor    Usuario?               @relation("NegocioPrimeiraInteracaoPor", fields: [primeiraInteracaoPorId], references: [id], onDelete: SetNull)
+  primeiraInteracaoEm    DateTime?              @map("primeira_interacao_em") @db.Timestamptz(3)
+  primeiraInteracaoTipo  TipoPrimeiraInteracao? @map("primeira_interacao_tipo")
+  primeiraInteracaoPorId String?                @map("primeira_interacao_por_id") @db.Uuid
+  primeiraInteracaoPor   Usuario?               @relation("NegocioPrimeiraInteracaoPor", fields: [primeiraInteracaoPorId], references: [id], onDelete: SetNull)
   /// Id do negócio no sistema de origem (importação, ex.: Clint); índice único parcial (não nulo e não excluído).
-  idExterno            String?       @map("id_externo")
-  criadoPorId          String?       @map("criado_por_id") @db.Uuid
-  criadoPor            Usuario?      @relation("NegocioCriadoPor", fields: [criadoPorId], references: [id], onDelete: SetNull)
-  criadoEm             DateTime      @default(now()) @map("criado_em") @db.Timestamptz(3)
-  atualizadoEm         DateTime      @updatedAt @map("atualizado_em") @db.Timestamptz(3)
-  excluidoEm           DateTime?     @map("excluido_em") @db.Timestamptz(3)
+  idExterno              String?                @map("id_externo")
+  criadoPorId            String?                @map("criado_por_id") @db.Uuid
+  criadoPor              Usuario?               @relation("NegocioCriadoPor", fields: [criadoPorId], references: [id], onDelete: SetNull)
+  criadoEm               DateTime               @default(now()) @map("criado_em") @db.Timestamptz(3)
+  atualizadoEm           DateTime               @updatedAt @map("atualizado_em") @db.Timestamptz(3)
+  excluidoEm             DateTime?              @map("excluido_em") @db.Timestamptz(3)
 
   movimentacoes              NegocioMovimentacao[]
   atividades                 Atividade[]
@@ -1539,6 +1539,15 @@ enum EstrategiaFila {
   @@map("estrategia_fila")
 }
 
+/// G14 (R13.31): estado do aparelho de ligações de um número não oficial.
+enum EstadoAparelhoLigacoes {
+  DESCONECTADO
+  PAREANDO
+  CONECTADO
+
+  @@map("estado_aparelho_ligacoes")
+}
+
 /// Conexão de um número no gateway de WhatsApp (R13).
 enum StatusWhatsapp {
   DESCONECTADO
@@ -2019,39 +2028,45 @@ model WebchatVisitante {
 /// Número de WhatsApp conectado pelo gateway próprio (Baileys). Um por canal
 /// `WHATSAPP`. Limites, aquecimento e pausa são as proteções anti-banimento.
 model WhatsappNumero {
-  id                      String         @id @default(uuid()) @db.Uuid
-  canalId                 String         @unique @map("canal_id") @db.Uuid
-  canal                   Canal          @relation(fields: [canalId], references: [id], onDelete: Cascade)
+  id                      String                 @id @default(uuid()) @db.Uuid
+  canalId                 String                 @unique @map("canal_id") @db.Uuid
+  canal                   Canal                  @relation(fields: [canalId], references: [id], onDelete: Cascade)
   nome                    String
   /// Telefone conectado (E.164 só com dígitos), conhecido depois da leitura do QR.
   telefone                String?
   /// JID e LID da conta conectada (`5511…@s.whatsapp.net`, `…@lid`).
   jid                     String?
   lid                     String?
-  status                  StatusWhatsapp @default(DESCONECTADO)
+  status                  StatusWhatsapp         @default(DESCONECTADO)
   /// Por que está nesse status (erro, banimento, desconectado pelo celular…), em português.
   motivo                  String?
   /// Envios por dia depois do aquecimento.
-  limiteDiario            Int            @default(1000) @map("limite_diario")
+  limiteDiario            Int                    @default(1000) @map("limite_diario")
   /// Ritmo: espera aleatória entre o mínimo e o máximo entre dois envios, em segundos.
-  intervaloMinimoSegundos Int            @default(2) @map("intervalo_minimo_segundos")
-  intervaloMaximoSegundos Int            @default(6) @map("intervalo_maximo_segundos")
+  intervaloMinimoSegundos Int                    @default(2) @map("intervalo_minimo_segundos")
+  intervaloMaximoSegundos Int                    @default(6) @map("intervalo_maximo_segundos")
   /// Aquecimento de número novo: a partir daqui, por `aquecimentoDias`, o limite diário cresce aos poucos.
-  aquecimentoInicioEm     DateTime?      @map("aquecimento_inicio_em") @db.Timestamptz(3)
-  aquecimentoDias         Int            @default(14) @map("aquecimento_dias")
+  aquecimentoInicioEm     DateTime?              @map("aquecimento_inicio_em") @db.Timestamptz(3)
+  aquecimentoDias         Int                    @default(14) @map("aquecimento_dias")
   /// Pausa manual ou automática (erro grave): nada sai por este número enquanto não nulo.
-  pausadoEm               DateTime?      @map("pausado_em") @db.Timestamptz(3)
-  pausaMotivo             String?        @map("pausa_motivo")
+  pausadoEm               DateTime?              @map("pausado_em") @db.Timestamptz(3)
+  pausaMotivo             String?                @map("pausa_motivo")
   /// Outras opções do gateway (ex.: ritmo próprio dos disparos), em JSON.
-  configuracao            Json           @default("{}")
+  configuracao            Json                   @default("{}")
   /// Tentativas seguidas de reconexão (espera crescente); zera ao conectar.
-  tentativasReconexao     Int            @default(0) @map("tentativas_reconexao")
-  conectadoEm             DateTime?      @map("conectado_em") @db.Timestamptz(3)
-  desconectadoEm          DateTime?      @map("desconectado_em") @db.Timestamptz(3)
-  ultimoQrEm              DateTime?      @map("ultimo_qr_em") @db.Timestamptz(3)
-  ultimoEventoEm          DateTime?      @map("ultimo_evento_em") @db.Timestamptz(3)
-  criadoEm                DateTime       @default(now()) @map("criado_em") @db.Timestamptz(3)
-  atualizadoEm            DateTime       @updatedAt @map("atualizado_em") @db.Timestamptz(3)
+  tentativasReconexao     Int                    @default(0) @map("tentativas_reconexao")
+  conectadoEm             DateTime?              @map("conectado_em") @db.Timestamptz(3)
+  desconectadoEm          DateTime?              @map("desconectado_em") @db.Timestamptz(3)
+  ultimoQrEm              DateTime?              @map("ultimo_qr_em") @db.Timestamptz(3)
+  ultimoEventoEm          DateTime?              @map("ultimo_evento_em") @db.Timestamptz(3)
+  /// G14 (R13.31): aparelho de ligações (2º aparelho conectado no serviço `ligacoes-wa`). A opção fica em
+  /// `configuracao.ligacoesAtivas`; aqui, o estado informado pelo serviço.
+  ligacoesEstado          EstadoAparelhoLigacoes @default(DESCONECTADO) @map("ligacoes_estado")
+  ligacoesTelefone        String?                @map("ligacoes_telefone")
+  ligacoesConectadoEm     DateTime?              @map("ligacoes_conectado_em") @db.Timestamptz(3)
+  ligacoesMotivo          String?                @map("ligacoes_motivo")
+  criadoEm                DateTime               @default(now()) @map("criado_em") @db.Timestamptz(3)
+  atualizadoEm            DateTime               @updatedAt @map("atualizado_em") @db.Timestamptz(3)
 
   chaves        WhatsappChave[]
   enviosDiarios WhatsappEnvioDiario[]
@@ -3471,6 +3486,8 @@ enum ProvedorLigacao {
   WHATSAPP
   /// Discador 3C+ (R34).
   TRESC_PLUS
+  /// G14 (R13.31): WhatsApp não oficial pelo serviço `ligacoes-wa` (segundo aparelho conectado do número).
+  WHATSAPP_NAO_OFICIAL
 
   @@map("provedor_ligacao")
 }
@@ -3657,7 +3674,7 @@ model Ligacao {
   atualizadoEm              DateTime                    @updatedAt @map("atualizado_em") @db.Timestamptz(3)
 
   @@unique([canalId, idMeta], map: "ligacoes_canal_id_meta_key", where: raw("(id_meta IS NOT NULL)"))
-  @@unique([atendenteId], map: "ligacoes_uma_ativa_por_atendente_key", where: raw("((atendente_id IS NOT NULL) AND (provedor = 'WHATSAPP'::provedor_ligacao) AND (estado IN ('CHAMANDO'::estado_ligacao, 'TOCANDO'::estado_ligacao, 'EM_ANDAMENTO'::estado_ligacao)))"))
+  @@unique([atendenteId], map: "ligacoes_uma_ativa_por_atendente_key", where: raw("((atendente_id IS NOT NULL) AND (provedor <> 'TRESC_PLUS'::provedor_ligacao) AND (estado IN ('CHAMANDO'::estado_ligacao, 'TOCANDO'::estado_ligacao, 'EM_ANDAMENTO'::estado_ligacao)))"))
   @@unique([provedor, idExterno], map: "ligacoes_provedor_id_externo_key", where: raw("(id_externo IS NOT NULL)"))
   @@index([negocioId, criadoEm])
   @@index([estado, criadoEm])
@@ -3806,26 +3823,26 @@ model TrescPlusConfig {
 
 /// R34.2: o vendedor ligado ao 3C+. Só o `api_token` (cifrado), o ramal e o id; a senha nunca é guardada.
 model TrescPlusVinculo {
-  id               String    @id @default(uuid()) @db.Uuid
-  usuarioId        String    @unique @map("usuario_id") @db.Uuid
-  usuario          Usuario   @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  id             String   @id @default(uuid()) @db.Uuid
+  usuarioId      String   @unique @map("usuario_id") @db.Uuid
+  usuario        Usuario  @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
   /// Id do usuário no 3C+ (`agent.id` dos eventos).
-  trescUsuarioId   Int       @unique @map("tresc_usuario_id")
-  nome3c           String?   @map("nome_3c")
-  ramal            String?
-  tokenCifrado     String    @map("token_cifrado")
-  tokenFinal       String    @map("token_final")
+  trescUsuarioId Int      @unique @map("tresc_usuario_id")
+  nome3c         String?  @map("nome_3c")
+  ramal          String?
+  tokenCifrado   String   @map("token_cifrado")
+  tokenFinal     String   @map("token_final")
   /// Estado do agente, mantido pelos eventos: `desconectado`, `ocioso`, `em_ligacao`, `pos_atendimento`, `pausa`, `manual`.
-  estado           String    @default("desconectado")
-  estadoDesde      DateTime  @default(now()) @map("estado_desde") @db.Timestamptz(3)
-  campanhaId       Int?      @map("campanha_id")
-  campanhaNome     String?   @map("campanha_nome")
+  estado         String   @default("desconectado")
+  estadoDesde    DateTime @default(now()) @map("estado_desde") @db.Timestamptz(3)
+  campanhaId     Int?     @map("campanha_id")
+  campanhaNome   String?  @map("campanha_nome")
   /// `manual` ou `dialer`.
-  modo             String?
-  pausaId          Int?      @map("pausa_id")
-  pausaNome        String?   @map("pausa_nome")
-  vinculadoEm      DateTime  @default(now()) @map("vinculado_em") @db.Timestamptz(3)
-  atualizadoEm     DateTime  @updatedAt @map("atualizado_em") @db.Timestamptz(3)
+  modo           String?
+  pausaId        Int?     @map("pausa_id")
+  pausaNome      String?  @map("pausa_nome")
+  vinculadoEm    DateTime @default(now()) @map("vinculado_em") @db.Timestamptz(3)
+  atualizadoEm   DateTime @updatedAt @map("atualizado_em") @db.Timestamptz(3)
 
   @@map("tresc_plus_vinculos")
 }

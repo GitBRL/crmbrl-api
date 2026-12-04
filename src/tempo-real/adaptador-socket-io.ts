@@ -30,6 +30,10 @@ export class AdaptadorSocketIo extends IoAdapter {
     return super.createIOServer(port, {
       ...options,
       ...cors,
+      // G14: o áudio ao vivo das ligações (`/api/v1/ligacoes/:id/audio-ao-vivo`) faz o próprio upgrade
+      // depois de conferir a sessão e abrir o serviço de ligações; o Socket.IO só derruba upgrades
+      // alheios que ninguém respondeu neste prazo (padrão dele: 1 s).
+      destroyUpgradeTimeout: 10_000,
     } as ServerOptions) as Server;
   }
 }

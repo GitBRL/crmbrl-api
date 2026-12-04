@@ -20,6 +20,8 @@ export const AGENDA_DA_LIMPEZA = '0 4 * * *';
 export const TOQUE_PADRAO_SEGUNDOS = 25;
 export const TOQUE_MINIMO_SEGUNDOS = 10;
 export const TOQUE_MAXIMO_SEGUNDOS = 40;
+/** G14 (R13.31): tempo de toque das ligações do WhatsApp não oficial. */
+export const TOQUE_NAO_OFICIAL_SEGUNDOS = 45;
 
 /** Webhook `connect` mais velho que isto: a Meta já desistiu da ligação, ninguém consegue atender. */
 export const IDADE_MAXIMA_DO_CONNECT_MS = 50_000;
@@ -87,6 +89,11 @@ export const MOTIVOS_DA_LIGACAO = {
   falha_de_midia: 'Não foi possível conectar o áudio da ligação.',
   falha_na_meta: 'A Meta encerrou a ligação com erro.',
   sem_resposta_da_meta: 'A Meta não completou a ligação a tempo.',
+  // WhatsApp não oficial (G14, R13.31)
+  recusada_no_celular: 'Recusada no celular do número.',
+  sem_whatsapp: 'O telefone não tem WhatsApp.',
+  falha_no_whatsapp: 'O WhatsApp encerrou a ligação com erro.',
+  servico_indisponivel: 'O serviço de ligações do WhatsApp não respondeu.',
   // 3C+ (R34)
   nao_atendida: 'O cliente não atendeu.',
   abandonada: 'O cliente atendeu, mas ninguém falou com ele.',
@@ -160,7 +167,7 @@ export const RESULTADO_POR_ESTADO = {
  * 3C+ (R34) é comandada pelas rotas `/tresc-plus/ligacoes/…`: aqui ela é recusada com a orientação.
  */
 export function exigirWhatsapp(ligacao: { provedor: string }): void {
-  if (ligacao.provedor !== 'WHATSAPP') {
+  if (ligacao.provedor === 'TRESC_PLUS') {
     throw new RegraVioladaException(
       'R34',
       'Esta ligação é do 3C+: use o painel do agente do 3C+ para desligar ou qualificar.',
@@ -168,3 +175,14 @@ export function exigirWhatsapp(ligacao: { provedor: string }): void {
     );
   }
 }
+
+/** G14 (R13.31): a ligação é do WhatsApp não oficial (serviço `ligacoes-wa`)? */
+export function ehNaoOficial(ligacao: { provedor: string }): boolean {
+  return ligacao.provedor === 'WHATSAPP_NAO_OFICIAL';
+}
+
+/** Os dois WhatsApp (oficial e não oficial): o que não é do 3C+. */
+export const PROVEDORES_WHATSAPP = [
+  'WHATSAPP',
+  'WHATSAPP_NAO_OFICIAL',
+] as const;

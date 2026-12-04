@@ -909,6 +909,42 @@ Cada cenário vira um teste automatizado contra um Postgres real.
   Com a recusa ligada o gateway chama o `rejectCall` (falha vira `rejeitada: false`, sem
   derrubar nada) e a API manda a mensagem como saída automática, sem autor — exceto para
   contato em opt-out (R4.6).
+- **R13.31** **Ligações pelo CRM no WhatsApp não oficial (G14):** opção por número "Fazer e atender
+  ligações pelo CRM" (só o Admin; `configuracao.ligacoesAtivas`, auditada em
+  `whatsapp.ligacoes_ativadas|desativadas`). Ligar a opção pareia um **segundo aparelho** do número
+  no serviço `ligacoes-wa` (QR em `GET|POST /whatsapp/numeros/:id/ligacoes[/parear]`, tempo real
+  `whatsapp.ligacoes`; estado `ligacoes_estado` DESCONECTADO|PAREANDO|CONECTADO). Com a opção ligada
+  e o aparelho CONECTADO, a ligação de **voz** não é recusada pela R13.30 nem gera o aviso dela:
+  vira uma `Ligacao` com provedor `WHATSAPP_NAO_OFICIAL` e segue a R29 (toca para os atendentes como
+  a do oficial, **45 s** de toque, o primeiro a atender leva; toque esgotado ou recusa de todos
+  recusam no WhatsApp; ninguém livre = PERDIDA `sem_atendente` **sem** recusar — o celular continua
+  tocando; atendida no celular = `deixou_de_tocar` `atendida_no_celular` e EM_ANDAMENTO sem
+  atendente; recusada no celular = PERDIDA `recusada_no_celular`). Vídeo continua na R13.30. Não
+  conta permissão nem limites da Meta e não manda a mensagem automática de perdida. Ligar
+  (`POST /ligacoes` com `canalId` do número, sem SDP): CHAMANDO → TOCANDO → EM_ANDAMENTO →
+  ENCERRADA; sem WhatsApp no telefone = FALHOU `sem_whatsapp` (422), serviço fora = FALHOU
+  `servico_indisponivel` (503). O serviço manda eventos a `POST /interno/ligacoes-wa/eventos`
+  (token `LIGACOES_WA_TOKEN_INTERNO`, idempotentes por número+chamada+tipo); a API comanda o serviço em
+  `LIGACOES_WA_URL_INTERNA`. Áudio: WebSocket `/api/v1/ligacoes/:id/audio-ao-vivo`, só o atendente da
+  ligação ativa (PCM16 mono 16 kHz, quadros de 20 ms), repassado byte a byte ao serviço. Em produção
+  sem o token o recurso fica desligado (a API sobe com aviso). Serviço SIMULADO (mesmo contrato) para
+  testes e o ambiente dos agentes: `node dist/ligacoes/nao-oficial/simulador/main.js`.
+  **Motor real (WhatsApp Web):** o `ligacoes-wa` abre o WhatsApp Web num Chromium headless **por número**
+  (perfil persistente em `LIGACOES_WA_DADOS/numeros/<numeroId>`; reabre sozinho os números com sessão ao
+  reiniciar; `DELETE` desconecta o aparelho no WhatsApp, fecha o Chrome e apaga o perfil). Pareamento pelo QR
+  do WhatsApp Web (renova sozinho; sem leitura em 5 min fecha e volta a DESCONECTADO); telefone do aparelho lido
+  do próprio WhatsApp Web; voltar ao QR depois de conectado = desconectado pelo celular (DESCONECTADO,
+  desvinculado, perfil apagado). Ligações lidas do modelo interno de chamadas da página: só **voz 1:1** vai ao
+  CRM (vídeo e grupo ficam com a R13.30), **uma por número** (a segunda recebida é ignorada e toca só no
+  celular; ligar ocupado = 409), recebida cujo telefone não se resolve (LID sem mapeamento) não vai ao CRM (log
+  `[whatsapp-web]`). Atender/recusar/desligar por clique nos botões da ligação; ligar pela função interna do
+  WhatsApp Web, que antes confere se o telefone tem WhatsApp (sem = 422 `sem_whatsapp`); se a chamada não
+  aparecer em 15 s, 422 `whatsapp_recusou`. Atendida no celular = `ligacao.atendida {por: celular}` e, quando
+  some da página, `encerrada {noCelular: true}`. Chrome caído no meio = `encerrada {motivo: falha}` e o Chrome
+  reabre sozinho. Áudio: script injetado captura a voz do cliente no WebAudio da página (reamostrada para
+  16 kHz) e troca o microfone por um de 16 kHz alimentado pelo WebSocket (fila de até 0,5 s; mudo do atendente
+  é do navegador do CRM). Tudo o que depende do WhatsApp Web por dentro fica em
+  `motor-whatsapp-web/whatsapp-web.ts`.
 
 ## 17. Canais: chat do site, e-mail, Instagram e Messenger (R14)
 

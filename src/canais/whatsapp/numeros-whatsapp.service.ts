@@ -541,6 +541,13 @@ export class NumerosWhatsappService {
         desconectadoEm: numero.desconectadoEm?.toISOString() ?? null,
         ultimoEventoEm: numero.ultimoEventoEm?.toISOString() ?? null,
         tentativasReconexao: numero.tentativasReconexao,
+        ligacoes: {
+          ativas: configuracao.ligacoesAtivas,
+          estado: numero.ligacoesEstado,
+          telefone: numero.ligacoesTelefone,
+          conectadoEm: numero.ligacoesConectadoEm?.toISOString() ?? null,
+          motivo: numero.ligacoesMotivo,
+        },
         criadoEm: numero.criadoEm.toISOString(),
         atualizadoEm: numero.atualizadoEm.toISOString(),
       };
@@ -551,7 +558,7 @@ export class NumerosWhatsappService {
 /** As proteções que a tela mostra e edita (a marca da pausa automática fica de fora). */
 function protecoesVisiveis(
   configuracao: ConfiguracaoDoNumero,
-): Omit<ConfiguracaoDoNumero, 'pausaAutomatica'> {
+): Omit<ConfiguracaoDoNumero, 'pausaAutomatica' | 'ligacoesAtivas'> {
   return {
     digitando: configuracao.digitando,
     digitandoMaximoSegundos: configuracao.digitandoMaximoSegundos,

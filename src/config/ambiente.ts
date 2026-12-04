@@ -80,6 +80,21 @@ export interface ConfiguracaoWhatsapp {
   readonly porta: number;
 }
 
+/** G14 (R13.31): serviço `ligacoes-wa` (ligações de voz pelo WhatsApp não oficial). */
+export interface ConfiguracaoLigacoesWa {
+  /** Endereço interno do serviço (`LIGACOES_WA_URL_INTERNA`, padrão `http://localhost:3300`). */
+  readonly urlInterna: string;
+  /** Token do cabeçalho `X-Token-Interno` nos dois sentidos (`LIGACOES_WA_TOKEN_INTERNO`). */
+  readonly tokenInterno: string;
+}
+
+/** Token público de desenvolvimento do `ligacoes-wa` (o mesmo padrão do serviço; nunca em produção). */
+export const TOKEN_LIGACOES_WA_DESENVOLVIMENTO =
+  'token-interno-de-desenvolvimento-ligacoes-wa-nao-use-em-producao';
+
+/** Porta padrão do serviço `ligacoes-wa`. */
+export const PORTA_PADRAO_LIGACOES_WA = 3300;
+
 /** Gravação, transcrição (whisper.cpp) e resumo das ligações (Onda E, R30). */
 export interface ConfiguracaoTranscricao {
   /** `TRANSCRICAO_URL` (o whisper-server, ex.: `http://transcricao:8080`); `null` = transcrição desligada. */
@@ -253,6 +268,7 @@ export interface Ambiente {
   readonly arquivos: ConfiguracaoArquivos;
   /** Gateway de WhatsApp (R13): processo próprio, comandos por HTTP interno. */
   readonly whatsapp: ConfiguracaoWhatsapp;
+  readonly ligacoesWa: ConfiguracaoLigacoesWa;
   /** Graph API da Meta (Instagram e Messenger, R14). */
   readonly meta: ConfiguracaoMeta;
   readonly integracoes: ConfiguracaoIntegracoes;
@@ -318,6 +334,8 @@ export interface VariaveisDeAmbiente {
   WHATSAPP_TOKEN_INTERNO?: string;
   WHATSAPP_SIMULADO?: string;
   WHATSAPP_PORTA?: string;
+  LIGACOES_WA_URL_INTERNA?: string;
+  LIGACOES_WA_TOKEN_INTERNO?: string;
   META_GRAPH_URL?: string;
   META_GRAPH_VERSAO?: string;
   META_DIALOGO_URL?: string;
@@ -387,6 +405,8 @@ const NOMES_DAS_VARIAVEIS: readonly (keyof VariaveisDeAmbiente)[] = [
   'WHATSAPP_TOKEN_INTERNO',
   'WHATSAPP_SIMULADO',
   'WHATSAPP_PORTA',
+  'LIGACOES_WA_URL_INTERNA',
+  'LIGACOES_WA_TOKEN_INTERNO',
   'META_GRAPH_URL',
   'META_GRAPH_VERSAO',
   'META_DIALOGO_URL',
@@ -505,6 +525,13 @@ export function lerAmbiente(
     logFormato: lerLogFormato(variaveis.LOG_FORMATO, producao, problemas),
     arquivos: lerArquivos(variaveis, producao, problemas, avisos),
     whatsapp: lerWhatsapp(
+      variaveis,
+      producao,
+      problemas,
+      avisos,
+      permitirSegredosDeDesenvolvimento,
+    ),
+    ligacoesWa: lerLigacoesWa(
       variaveis,
       producao,
       problemas,
@@ -1236,6 +1263,51 @@ function lerWhatsapp(
     ),
     porta,
   };
+}
+
+/**
+ * `LIGACOES_WA_*` (G14, R13.31): a API comanda o serviço `ligacoes-wa` em
+ * `LIGACOES_WA_URL_INTERNA` e recebe os eventos dele em `/api/v1/interno/ligacoes-wa/eventos`,
+ * com o mesmo token nos dois sentidos. Em produção, sem token o recurso fica desligado (só aviso).
+ */
+function lerLigacoesWa(
+  variaveis: VariaveisDeAmbiente,
+  producao: boolean,
+  problemas: string[],
+  avisos: string[],
+  permitirSegredosDev: boolean,
+): ConfiguracaoLigacoesWa {
+  const urlInterna = (
+    lerEnderecoHttp(
+      'LIGACOES_WA_URL_INTERNA',
+      variaveis.LIGACOES_WA_URL_INTERNA,
+      null,
+      problemas,
+    ) ?? `http://localhost:${PORTA_PADRAO_LIGACOES_WA}`
+  ).replace(/\/+$/, '');
+  let tokenInterno = variaveis.LIGACOES_WA_TOKEN_INTERNO?.trim() ?? '';
+  if (!tokenInterno) {
+    if (producao) {
+      // Sem o serviço implantado a API sobe normalmente: as ligações pelo CRM só ficam indisponíveis.
+      avisos.push(
+        `LIGACOES_WA_TOKEN_INTERNO não definido: ligações pelo WhatsApp não oficial desativadas (defina um segredo de pelo menos ${TAMANHO_MINIMO_TOKEN_INTERNO} caracteres, o mesmo na API e no serviço ligacoes-wa).`,
+      );
+      return { urlInterna, tokenInterno: '' };
+    }
+    tokenInterno = TOKEN_LIGACOES_WA_DESENVOLVIMENTO;
+  } else if (tokenInterno.length < TAMANHO_MINIMO_TOKEN_INTERNO) {
+    problemas.push(
+      `LIGACOES_WA_TOKEN_INTERNO precisa ter pelo menos ${TAMANHO_MINIMO_TOKEN_INTERNO} caracteres.`,
+    );
+  } else if (producao && tokenInterno === TOKEN_LIGACOES_WA_DESENVOLVIMENTO) {
+    segredoDeDesenvolvimento(
+      permitirSegredosDev,
+      problemas,
+      avisos,
+      'LIGACOES_WA_TOKEN_INTERNO é o token público de desenvolvimento',
+    );
+  }
+  return { urlInterna, tokenInterno };
 }
 
 /**

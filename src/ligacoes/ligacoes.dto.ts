@@ -46,14 +46,15 @@ import {
 const LIMITE_DO_SDP = 100_000;
 
 export class AtenderLigacaoDto {
-  @ApiProperty({
+  @ApiPropertyOptional({
     description:
-      'Resposta SDP do navegador (`createAnswer` + `setLocalDescription`, depois de a coleta de candidatos ICE terminar ou estourar o tempo limite).',
+      'Resposta SDP do navegador (`createAnswer` + `setLocalDescription`, depois de a coleta de candidatos ICE terminar ou estourar o tempo limite). Obrigatória no WhatsApp oficial; ignorada no não oficial (G14), em que o áudio vai pelo WebSocket `/ligacoes/:id/audio-ao-vivo`.',
   })
+  @IsOptional()
   @IsString(MENSAGEM_TEXTO)
   @IsNotEmpty(MENSAGEM_OBRIGATORIO)
   @MaxLength(LIMITE_DO_SDP, maximo(LIMITE_DO_SDP))
-  sdp: string;
+  sdp?: string;
 }
 
 export class LigarDto {
@@ -63,20 +64,21 @@ export class LigarDto {
 
   @ApiPropertyOptional({
     description:
-      'Canal de WhatsApp oficial de onde ligar. Ausente: o canal da conversa do contato ou o único com ligações ativas.',
+      'Canal de onde ligar: WhatsApp oficial ou (G14) o canal de um número não oficial com ligações ativas. Ausente: o canal oficial da conversa do contato ou o único com ligações ativas.',
   })
   @IsOptional()
   @IsUUID('all', MENSAGEM_UUID)
   canalId?: string;
 
-  @ApiProperty({
+  @ApiPropertyOptional({
     description:
-      'Oferta SDP do navegador (`createOffer` + `setLocalDescription`, depois da coleta de candidatos ICE).',
+      'Oferta SDP do navegador (`createOffer` + `setLocalDescription`, depois da coleta de candidatos ICE). Obrigatória no WhatsApp oficial; não vai no não oficial (G14).',
   })
+  @IsOptional()
   @IsString(MENSAGEM_TEXTO)
   @IsNotEmpty(MENSAGEM_OBRIGATORIO)
   @MaxLength(LIMITE_DO_SDP, maximo(LIMITE_DO_SDP))
-  sdp: string;
+  sdp?: string;
 
   @ApiPropertyOptional({
     description:
@@ -467,10 +469,11 @@ export class LigacaoDto {
   })
   canal: PessoaDaLigacaoDto | null;
   @ApiProperty({
-    enum: ['WHATSAPP', 'TRESC_PLUS'],
-    description: 'R34.3: de onde vem a ligação.',
+    enum: ['WHATSAPP', 'TRESC_PLUS', 'WHATSAPP_NAO_OFICIAL'],
+    description:
+      'R34.3: de onde vem a ligação. `WHATSAPP_NAO_OFICIAL` (G14, R13.31): número não oficial, áudio pelo WebSocket `/ligacoes/:id/audio-ao-vivo`.',
   })
-  provedor: 'WHATSAPP' | 'TRESC_PLUS';
+  provedor: 'WHATSAPP' | 'TRESC_PLUS' | 'WHATSAPP_NAO_OFICIAL';
   @ApiProperty({
     type: String,
     nullable: true,
@@ -716,6 +719,18 @@ export class CanalParaLigarDto {
   @ApiProperty() id: string;
   @ApiProperty() nome: string;
   @ApiProperty() botaoVisivel: boolean;
+  @ApiProperty({
+    enum: ['WHATSAPP', 'WHATSAPP_NAO_OFICIAL'],
+    description:
+      'G14: `WHATSAPP` = oficial (Calling API, WebRTC); `WHATSAPP_NAO_OFICIAL` = número não oficial (áudio pelo WebSocket).',
+  })
+  provedor: 'WHATSAPP' | 'WHATSAPP_NAO_OFICIAL';
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'G14: o número não oficial do canal (nulo no oficial).',
+  })
+  numeroId: string | null;
 }
 
 export class ConfiguracaoWebrtcDto {

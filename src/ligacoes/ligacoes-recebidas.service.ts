@@ -8,6 +8,7 @@ import { podeUsarAtendimento } from '../atendimento/visibilidade';
 import { ErroDaGraph } from '../canais/meta/graph-api';
 import {
   ConflitoException,
+  DadosInvalidosException,
   SemPermissaoException,
   ServicoIndisponivelException,
 } from '../comum/erros/excecoes';
@@ -35,8 +36,15 @@ import {
   REGRA_LIGACOES,
   TIPOS_NOTIFICACAO_LIGACAO,
   canalDaLigacao,
+  ehNaoOficial,
   exigirWhatsapp,
+  TOQUE_NAO_OFICIAL_SEGUNDOS,
 } from './ligacoes.constantes';
+import {
+  ClienteLigacoesWa,
+  ErroLigacoesWa,
+} from './nao-oficial/cliente-ligacoes-wa';
+import { REGRA_NAO_OFICIAL } from './nao-oficial/regra';
 import type { AtenderLigacaoDto, LigacaoDto } from './ligacoes.dto';
 import { LigacoesService } from './ligacoes.service';
 import { paraLigacaoDto } from './ligacao-dto';
@@ -65,6 +73,7 @@ export class LigacoesRecebidasService implements OnModuleInit {
     private readonly config: ConfiguracaoDeLigacoesService,
     private readonly nucleo: LigacoesService,
     private readonly graph: GraphLigacoes,
+    private readonly ligacoesWa: ClienteLigacoesWa,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -213,6 +222,7 @@ export class LigacoesRecebidasService implements OnModuleInit {
         empresa: await this.nomeDaEmpresa(tx, contato.empresaId),
       },
       canal: { id: canal.id, nome: canal.nome },
+      provedor: 'WHATSAPP',
       ofertaSdp: chamada.sdp,
       expiraEm: expiraEm.toISOString(),
       conversaId: conversa.id,
@@ -227,6 +237,130 @@ export class LigacoesRecebidasService implements OnModuleInit {
       link: `/atendimento?ligacao=${criada.id}`,
       dados: { ligacaoId: criada.id, contatoId: contato.id },
     });
+  }
+
+  /**
+   * G14 (R13.31): ligação de voz recebida pelo WhatsApp não oficial (evento `ligacao.recebida` do serviço
+   * `ligacoes-wa`). Roda na transação do evento, com a chave de dedupe já gravada. Mesma distribuição da
+   * recebida oficial (responsável livre, senão a fila); toque de 45 s; sem horário de ligações (o número
+   * não tem). Sem ninguém para tocar, vira PERDIDA na hora mas **não** é recusada no WhatsApp: o celular
+   * do número continua tocando.
+   */
+  async receberNaoOficial(
+    tx: Tx,
+    ctx: ContextoDaLigacao,
+    canal: Canal,
+    chamada: {
+      idChamada: string;
+      telefone: string;
+      nome: string | null;
+      ocorridaEm: Date;
+    },
+  ): Promise<string | null> {
+    const existente = await tx.ligacao.findUnique({
+      where: {
+        canalId_idMeta: { canalId: canal.id, idMeta: chamada.idChamada },
+      },
+      select: { id: true },
+    });
+    if (existente) {
+      return existente.id;
+    }
+    const agora = new Date();
+    const { contato, conversa } = await this.atendimento.conversaDaLigacao(
+      tx,
+      canal.id,
+      {
+        tipo: 'WHATSAPP',
+        valor: chamada.telefone,
+        ...(chamada.nome ? { nome: chamada.nome } : {}),
+      },
+      chamada.ocorridaEm,
+    );
+    const config = await this.config.ler(canal.id);
+    const candidatos = await this.quemToca(tx, canal, config, {
+      conversaResponsavelId: conversa.responsavelId,
+      contatoResponsavelId:
+        (
+          await tx.contato.findUnique({
+            where: { id: contato.id },
+            select: { responsavelId: true },
+          })
+        )?.responsavelId ?? null,
+      filaId: conversa.filaId,
+    });
+    const expiraEm = new Date(
+      agora.getTime() + TOQUE_NAO_OFICIAL_SEGUNDOS * 1000,
+    );
+    const criada = await tx.ligacao.create({
+      data: {
+        canalId: canal.id,
+        provedor: 'WHATSAPP_NAO_OFICIAL',
+        contatoId: contato.id,
+        conversaId: conversa.id,
+        direcao: 'RECEBIDA',
+        estado: 'TOCANDO',
+        idMeta: chamada.idChamada,
+        telefone: chamada.telefone,
+        expiraEm,
+        iniciadaEm: chamada.ocorridaEm,
+        tocouEm: candidatos.length > 0 ? agora : null,
+        gravar: config.gravar,
+        tocouPara: candidatos,
+      },
+    });
+    await this.auditoria.registrar(tx, {
+      acao: 'ligacao.recebida',
+      entidade: 'ligacao',
+      entidadeId: criada.id,
+      resumo: `Ligação do WhatsApp (não oficial) recebida de "${contato.nome}"`,
+      dados: {
+        canalId: canal.id,
+        idMeta: chamada.idChamada,
+        provedor: 'WHATSAPP_NAO_OFICIAL',
+        tocouPara: candidatos.length,
+        bloqueio: candidatos.length === 0 ? 'sem_atendente' : null,
+        regra: REGRA_NAO_OFICIAL,
+      },
+      relacionados: { contato: contato.id },
+    });
+    if (candidatos.length === 0) {
+      await this.nucleo.transicionar(tx, ctx, criada.id, {
+        tipo: 'nao_pode_tocar',
+        motivo: 'sem_atendente',
+      });
+      return criada.id;
+    }
+    await this.fila.enviar(
+      FILA_TOQUE_ESGOTADO,
+      { ligacaoId: criada.id },
+      { tx, executarEm: expiraEm },
+    );
+    const carga = {
+      ligacaoId: criada.id,
+      contato: {
+        id: contato.id,
+        nome: contato.nome,
+        telefone: chamada.telefone,
+        empresa: await this.nomeDaEmpresa(tx, contato.empresaId),
+      },
+      canal: { id: canal.id, nome: canal.nome },
+      provedor: 'WHATSAPP_NAO_OFICIAL',
+      ofertaSdp: null,
+      expiraEm: expiraEm.toISOString(),
+      conversaId: conversa.id,
+    };
+    for (const usuarioId of candidatos) {
+      ctx.emitir(salas.usuario(usuarioId), 'ligacao.tocando', carga);
+    }
+    await this.notificacoes.notificarVarios(tx, candidatos, {
+      tipo: TIPOS_NOTIFICACAO_LIGACAO.TOCANDO,
+      titulo: `Ligação de ${contato.nome}`,
+      texto: 'Toque para atender a ligação do WhatsApp.',
+      link: `/atendimento?ligacao=${criada.id}`,
+      dados: { ligacaoId: criada.id, contatoId: contato.id },
+    });
+    return criada.id;
   }
 
   private async nomeDaEmpresa(
@@ -330,6 +464,16 @@ export class LigacoesRecebidasService implements OnModuleInit {
   ): Promise<LigacaoDto> {
     exigirAtendimento(usuario);
     let reivindicada;
+    const previa = await this.prisma.ligacao.findUnique({
+      where: { id },
+      select: { provedor: true },
+    });
+    if (previa?.provedor === 'WHATSAPP' && !dto.sdp) {
+      throw new DadosInvalidosException(
+        'Envie a resposta SDP do navegador para atender.',
+        { campos: { sdp: ['Obrigatório.'] } },
+      );
+    }
     try {
       reivindicada = await this.nucleo.executar(async (tx, ctx) => {
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`ligacao:${id}`}, 0))`;
@@ -393,28 +537,41 @@ export class LigacoesRecebidasService implements OnModuleInit {
       throw this.nucleo.traduzirUnicidade(erro);
     }
 
-    try {
-      const canal = await this.config.canalOficial(
-        canalDaLigacao(reivindicada),
-      );
-      const { token, phoneNumberId } = await this.config.credenciais(canal);
-      const idMeta = reivindicada.idMeta as string;
-      await this.graph.agir(
-        token,
-        phoneNumberId,
-        'pre_accept',
-        idMeta,
-        dto.sdp,
-      );
-      if (this.nucleo.esperaPreAceiteMs > 0) {
-        await new Promise((resolver) =>
-          setTimeout(resolver, this.nucleo.esperaPreAceiteMs),
-        );
+    if (ehNaoOficial(reivindicada)) {
+      try {
+        await this.ligacoesWa.agir(reivindicada.idMeta as string, 'atender');
+      } catch (erro) {
+        await this.falharAoAtenderNaoOficial(id, erro);
       }
-      await this.graph.agir(token, phoneNumberId, 'accept', idMeta, dto.sdp);
-    } catch (erro) {
-      await this.falharAoAtender(id, erro);
-    }
+    } else
+      try {
+        const canal = await this.config.canalOficial(
+          canalDaLigacao(reivindicada),
+        );
+        const { token, phoneNumberId } = await this.config.credenciais(canal);
+        const idMeta = reivindicada.idMeta as string;
+        await this.graph.agir(
+          token,
+          phoneNumberId,
+          'pre_accept',
+          idMeta,
+          dto.sdp as string,
+        );
+        if (this.nucleo.esperaPreAceiteMs > 0) {
+          await new Promise((resolver) =>
+            setTimeout(resolver, this.nucleo.esperaPreAceiteMs),
+          );
+        }
+        await this.graph.agir(
+          token,
+          phoneNumberId,
+          'accept',
+          idMeta,
+          dto.sdp as string,
+        );
+      } catch (erro) {
+        await this.falharAoAtender(id, erro);
+      }
 
     const resultado = await this.nucleo.executar(async (tx, ctx) => {
       const r = await this.nucleo.transicionar(tx, ctx, id, {
@@ -426,7 +583,11 @@ export class LigacoesRecebidasService implements OnModuleInit {
           entidade: 'ligacao',
           entidadeId: id,
           resumo: `Ligação de "${r.ligacao.contato.nome}" atendida por ${usuario.nome}`,
-          dados: { canalId: r.ligacao.canalId, regra: REGRA_LIGACOES },
+          dados: {
+            canalId: r.ligacao.canalId,
+            provedor: r.ligacao.provedor,
+            regra: ehNaoOficial(r.ligacao) ? REGRA_NAO_OFICIAL : REGRA_LIGACOES,
+          },
           relacionados: { contato: r.ligacao.contatoId, usuario: usuario.id },
         });
       }
@@ -443,6 +604,37 @@ export class LigacoesRecebidasService implements OnModuleInit {
       usuario.id,
       null,
       await veNegocio(this.prisma, usuario, resultado.ligacao.negocioId),
+    );
+  }
+
+  /** G14: o serviço `ligacoes-wa` não atendeu: a ligação falha e o atendente recebe o motivo. */
+  private async falharAoAtenderNaoOficial(
+    id: string,
+    erro: unknown,
+  ): Promise<never> {
+    const doServico = erro instanceof ErroLigacoesWa ? erro : null;
+    const indisponivel = !doServico || doServico.indisponivel;
+    await this.nucleo.executar((tx, ctx) =>
+      this.nucleo.transicionar(
+        tx,
+        ctx,
+        id,
+        {
+          tipo: 'falhou',
+          motivo: indisponivel ? 'servico_indisponivel' : 'falha_ao_atender',
+        },
+        { erroMensagem: doServico?.message ?? null },
+      ),
+    );
+    if (indisponivel) {
+      throw new ServicoIndisponivelException(
+        'O serviço de ligações do WhatsApp não respondeu ao atender. A ligação foi encerrada.',
+        { motivo: 'servico_ligacoes_indisponivel' },
+      );
+    }
+    throw new ConflitoException(
+      'O WhatsApp não aceitou atender a ligação: ela pode já ter terminado.',
+      { motivo: 'whatsapp_recusou' },
     );
   }
 

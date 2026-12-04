@@ -77,6 +77,8 @@ export const EVENTOS_DO_SERVIDOR = {
   CHAT_ATUALIZADO: 'chat.atualizado',
   /** Conexão de um número de WhatsApp: status e QR (só para quem gerencia canais). */
   WHATSAPP_CONEXAO: 'whatsapp.conexao',
+  /** G14 (R13.31): aparelho de ligações de um número não oficial (estado e QR; só para quem gerencia canais). */
+  WHATSAPP_LIGACOES: 'whatsapp.ligacoes',
   /** Progresso de uma campanha de disparos (status e contadores), para quem vê a campanha. */
   CAMPANHA_PROGRESSO: 'campanha.progresso',
   /** Contagens do menu: notificações, Atendimento e Chat (campos ausentes = sem mudança). */
@@ -179,6 +181,19 @@ export interface CargaChatAtualizado {
   removido?: boolean;
 }
 
+/** `whatsapp.ligacoes` (G14, R13.31): o aparelho de ligações do número não oficial. */
+export interface CargaWhatsappLigacoes {
+  numeroId: string;
+  canalId: string;
+  ativas: boolean;
+  estado: 'DESCONECTADO' | 'PAREANDO' | 'CONECTADO';
+  /** QR em data URL (PNG) enquanto `PAREANDO`. */
+  qr?: string | null;
+  qrExpiraEm?: string | null;
+  telefone?: string | null;
+  motivo?: string | null;
+}
+
 export interface CargaWhatsappConexao {
   numeroId: string;
   canalId: string;
@@ -262,8 +277,10 @@ export interface CargaLigacaoTocando {
     empresa: string | null;
   };
   canal: { id: string; nome: string };
-  /** Oferta SDP da Meta: aplique com `setRemoteDescription` e responda com `createAnswer`. */
-  ofertaSdp: string;
+  /** G14: `WHATSAPP_NAO_OFICIAL` = áudio pelo WebSocket `/ligacoes/:id/audio-ao-vivo` (sem SDP). */
+  provedor: 'WHATSAPP' | 'WHATSAPP_NAO_OFICIAL';
+  /** Oferta SDP da Meta: aplique com `setRemoteDescription` e responda com `createAnswer` (nula no não oficial). */
+  ofertaSdp: string | null;
   /** Até quando toca (ISO 8601). */
   expiraEm: string;
   /** Quem é o responsável pelo contato/conversa (o toque vai primeiro para ele). */
@@ -274,6 +291,7 @@ export interface CargaLigacaoDeixouDeTocar {
   ligacaoId: string;
   motivo:
     | 'atendida_por_outro'
+    | 'atendida_no_celular'
     | 'recusada_por_voce'
     | 'recusada_por_todos'
     | 'tempo_esgotado'
@@ -394,6 +412,7 @@ export interface CargasDoServidor {
   'chat.mensagem': CargaChatMensagem;
   'chat.atualizado': CargaChatAtualizado;
   'whatsapp.conexao': CargaWhatsappConexao;
+  'whatsapp.ligacoes': CargaWhatsappLigacoes;
   'campanha.progresso': CargaCampanhaProgresso;
   'nao-lidas': CargaNaoLidas;
   'importacao.progresso': CargaImportacaoProgresso;

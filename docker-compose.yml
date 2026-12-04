@@ -69,6 +69,10 @@ x-ambiente-da-imagem: &ambiente-da-imagem
   WHATSAPP_TOKEN_INTERNO: ${WHATSAPP_TOKEN_INTERNO:-crmbrl-token-interno-de-desenvolvimento-nao-use-em-producao}
   # true = transporte simulado (QR de mentira, sem WhatsApp de verdade).
   WHATSAPP_SIMULADO: ${WHATSAPP_SIMULADO:-false}
+  # G14 (R13.31): serviço de ligações do WhatsApp não oficial. Sem LIGACOES_WA_TOKEN_INTERNO em
+  # produção o recurso fica desligado (a API sobe com aviso).
+  LIGACOES_WA_URL_INTERNA: ${LIGACOES_WA_URL_INTERNA:-http://ligacoes-wa:3300}
+  LIGACOES_WA_TOKEN_INTERNO: ${LIGACOES_WA_TOKEN_INTERNO:-}
   # Graph API da Meta (Instagram e Messenger, R14).
   META_GRAPH_URL: ${META_GRAPH_URL:-https://graph.facebook.com}
   META_GRAPH_VERSAO: ${META_GRAPH_VERSAO:-v24.0}
@@ -255,6 +259,36 @@ services:
       retries: 3
       start_period: 20s
 
+  ligacoes-wa:
+    # G14 (R13.31): serviço de ligações do WhatsApp não oficial com o motor REAL: WhatsApp Web num
+    # Chromium headless por número (imagem própria, Dockerfile.ligacoes-wa; ~300–500 MB por número
+    # conectado). Opcional, no perfil "ligacoes": suba com `docker compose --profile ligacoes up -d`
+    # (ou COMPOSE_PROFILES=ligacoes no .env) depois de definir LIGACOES_WA_TOKEN_INTERNO (32+
+    # caracteres, o mesmo na API). Sem o token a API deixa o recurso desligado. Perfis do Chrome no
+    # volume ligacoes-wa-dados (apagar o volume = parear de novo). O simulado (mesmo contrato, nada vai
+    # ao WhatsApp) é o comando "ligacoes-wa-simulado" da imagem da API: é o que o ambiente dos agentes usa.
+    profiles: ['ligacoes']
+    build:
+      context: .
+      dockerfile: Dockerfile.ligacoes-wa
+    restart: unless-stopped
+    command: ['ligacoes-wa']
+    environment:
+      LIGACOES_WA_TOKEN_INTERNO: ${LIGACOES_WA_TOKEN_INTERNO:-}
+      LIGACOES_WA_PORTA: '3300'
+      LIGACOES_WA_URL_API: http://api:3000
+      LIGACOES_WA_MAXIMO_NUMEROS: ${LIGACOES_WA_MAXIMO_NUMEROS:-5}
+      # false: o seccomp padrão do Docker não deixa o sandbox do Chromium abrir (ver README).
+      LIGACOES_WA_CHROME_SANDBOX: ${LIGACOES_WA_CHROME_SANDBOX:-false}
+    volumes:
+      - ligacoes-wa-dados:/dados
+    # O Chromium usa /dev/shm; o padrão do Docker (64 MB) é pouco (o Chrome também recebe --disable-dev-shm-usage).
+    shm_size: 256mb
+    # Sem porta no host: só a API fala com o serviço (http://ligacoes-wa:3300).
+    depends_on:
+      api:
+        condition: service_healthy
+
   backup:
     # Backup diário do banco: pg_dump (formato custom) no volume "backups", com
     # retenção por dias, e o resultado de cada execução em /backups/ultimo.json
@@ -301,3 +335,5 @@ volumes:
   modelos-whisper:
   # Dumps do banco (serviço backup) e ultimo.json; a API lê só.
   backups:
+  # Perfis do Chrome do serviço ligacoes-wa (um por número pareado): a sessão do WhatsApp Web.
+  ligacoes-wa-dados:

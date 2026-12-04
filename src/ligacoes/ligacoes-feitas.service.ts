@@ -23,9 +23,19 @@ import {
   traduzirErroDeChamada,
 } from './formato-chamadas';
 import { GraphLigacoes } from './graph-ligacoes';
-import { ESTADOS_ATIVOS, REGRA_LIGACOES } from './ligacoes.constantes';
+import {
+  ESTADOS_ATIVOS,
+  PROVEDORES_WHATSAPP,
+  REGRA_LIGACOES,
+} from './ligacoes.constantes';
 import type { LigacaoDto, LigarDto } from './ligacoes.dto';
 import { LigacoesService } from './ligacoes.service';
+import { lerConfiguracao } from '../canais/whatsapp/protecoes';
+import {
+  ClienteLigacoesWa,
+  ErroLigacoesWa,
+} from './nao-oficial/cliente-ligacoes-wa';
+import { REGRA_NAO_OFICIAL } from './nao-oficial/regra';
 import { PermissoesDeLigacaoService } from './permissoes-de-ligacao.service';
 import { ehTerminal } from './maquina-de-estados';
 
@@ -56,10 +66,32 @@ export class LigacoesFeitasService {
     private readonly permissoes: PermissoesDeLigacaoService,
     private readonly nucleo: LigacoesService,
     private readonly graph: GraphLigacoes,
+    private readonly ligacoesWa: ClienteLigacoesWa,
   ) {}
 
   async ligar(usuario: UsuarioAutenticado, dto: LigarDto): Promise<LigacaoDto> {
     exigirAtendimento(usuario);
+    if (dto.canalId) {
+      const numero = await this.prisma.whatsappNumero.findUnique({
+        where: { canalId: dto.canalId },
+        select: {
+          id: true,
+          configuracao: true,
+          ligacoesEstado: true,
+          canal: { select: { ativo: true, excluidoEm: true } },
+        },
+      });
+      if (numero) {
+        return this.ligarNaoOficial(usuario, dto, dto.canalId, numero);
+      }
+    }
+    if (!dto.sdp) {
+      throw new DadosInvalidosException(
+        'Envie a oferta SDP do navegador para ligar.',
+        { campos: [{ campo: 'sdp', mensagens: ['obrigatório'] }] },
+      );
+    }
+    const sdp = dto.sdp;
     const canal = await this.permissoes.resolverCanal(
       dto.contatoId,
       dto.canalId,
@@ -104,7 +136,7 @@ export class LigacoesFeitasService {
             atendenteId: usuario.id,
             telefone: cliente.telefone,
             bsuid: cliente.bsuid,
-            ofertaSdp: dto.sdp,
+            ofertaSdp: sdp,
             atividadeId,
             gravar: config.gravar,
           },
@@ -124,7 +156,7 @@ export class LigacoesFeitasService {
       throw this.nucleo.traduzirUnicidade(erro);
     }
 
-    const idMeta = await this.conectar(canal, criada.id, cliente, dto.sdp);
+    const idMeta = await this.conectar(canal, criada.id, cliente, sdp);
     // O webhook pode ter chegado antes desta linha (o id opaco o liga à ligação): só grava se ainda faltar.
     await this.prisma.ligacao.updateMany({
       where: { id: criada.id, idMeta: null },
@@ -136,6 +168,175 @@ export class LigacoesFeitasService {
       await this.nucleo
         .agirNaMeta(canal.id, 'terminate', idMeta)
         .catch(() => undefined);
+    } else {
+      await this.nucleo.agendarVigia(criada.id);
+    }
+    return this.nucleo.obter(usuario, criada.id);
+  }
+
+  /**
+   * G14 (R13.31): liga pelo número não oficial (serviço `ligacoes-wa`). Mesmas permissões do botão
+   * "Ligar"; não confere permissão da Meta (não existe no não oficial). A resposta só volta depois de
+   * o WhatsApp aceitar o pedido; os estados chegam pelos eventos do serviço.
+   */
+  private async ligarNaoOficial(
+    usuario: UsuarioAutenticado,
+    dto: LigarDto,
+    canalId: string,
+    numero: {
+      id: string;
+      configuracao: unknown;
+      ligacoesEstado: string;
+      canal: { ativo: boolean; excluidoEm: Date | null };
+    },
+  ): Promise<LigacaoDto> {
+    if (
+      !lerConfiguracao(numero.configuracao).ligacoesAtivas ||
+      numero.ligacoesEstado !== 'CONECTADO' ||
+      !numero.canal.ativo ||
+      numero.canal.excluidoEm
+    ) {
+      throw new RegraVioladaException(
+        REGRA_NAO_OFICIAL,
+        'As ligações pelo CRM não estão ativas neste número (ou o aparelho de ligações está desconectado).',
+        { motivo: 'ligacoes_inativas' },
+      );
+    }
+    const contato = await this.prisma.contato.findFirst({
+      where: { id: dto.contatoId, excluidoEm: null },
+      select: { telefone: true },
+    });
+    if (!contato) {
+      throw new NaoEncontradoException('Contato não encontrado.');
+    }
+    const identificador = await this.prisma.contatoIdentificador.findFirst({
+      where: { contatoId: dto.contatoId, tipo: 'WHATSAPP' },
+      orderBy: { ultimoUsoEm: { sort: 'desc', nulls: 'last' } },
+      select: { valor: true },
+    });
+    const telefone = (identificador?.valor ?? contato.telefone ?? '').replace(
+      /\D/g,
+      '',
+    );
+    if (telefone.length < 10) {
+      throw new RegraVioladaException(
+        REGRA_NAO_OFICIAL,
+        'O contato não tem telefone para receber a ligação.',
+        { motivo: 'sem_telefone' },
+      );
+    }
+    await this.exigirLivre(usuario.id, dto.contatoId, canalId);
+    const atividadeId = await this.validarAtividade(
+      usuario,
+      dto.atividadeId,
+      dto.contatoId,
+    );
+    const config = await this.config.ler(canalId);
+    const conversa = await this.prisma.conversa.findFirst({
+      where: {
+        canalId,
+        contatoId: dto.contatoId,
+        status: { not: 'RESOLVIDA' },
+      },
+      select: { id: true },
+    });
+    let criada;
+    try {
+      criada = await this.nucleo.executar(async (tx) => {
+        const ligacao = await tx.ligacao.create({
+          data: {
+            canalId,
+            provedor: 'WHATSAPP_NAO_OFICIAL',
+            contatoId: dto.contatoId,
+            conversaId: conversa?.id ?? null,
+            direcao: 'FEITA',
+            estado: 'CHAMANDO',
+            atendenteId: usuario.id,
+            telefone,
+            atividadeId,
+            gravar: config.gravar,
+          },
+        });
+        await this.auditoria.registrar(tx, {
+          acao: 'ligacao.iniciada',
+          entidade: 'ligacao',
+          entidadeId: ligacao.id,
+          resumo: `Ligação do WhatsApp (não oficial) iniciada por ${usuario.nome}`,
+          dados: {
+            canalId,
+            provedor: 'WHATSAPP_NAO_OFICIAL',
+            regra: REGRA_NAO_OFICIAL,
+          },
+          relacionados: { contato: dto.contatoId, usuario: usuario.id },
+        });
+        return ligacao;
+      });
+    } catch (erro) {
+      throw this.nucleo.traduzirUnicidade(erro);
+    }
+
+    let idChamada: string;
+    try {
+      ({ idChamada } = await this.ligacoesWa.ligar(
+        numero.id,
+        telefone,
+        criada.id,
+      ));
+    } catch (erro) {
+      const doServico = erro instanceof ErroLigacoesWa ? erro : null;
+      const semWhatsapp = doServico?.codigo === 'sem_whatsapp';
+      const indisponivel = !doServico || doServico.indisponivel;
+      await this.nucleo.executar((tx, ctx) =>
+        this.nucleo.transicionar(
+          tx,
+          ctx,
+          criada.id,
+          {
+            tipo: 'falhou',
+            motivo: semWhatsapp
+              ? 'sem_whatsapp'
+              : indisponivel
+                ? 'servico_indisponivel'
+                : 'falha_ao_ligar',
+          },
+          { erroMensagem: doServico?.message ?? null },
+        ),
+      );
+      if (semWhatsapp) {
+        throw new RegraVioladaException(
+          REGRA_NAO_OFICIAL,
+          'Este telefone não tem WhatsApp.',
+          { motivo: 'sem_whatsapp' },
+        );
+      }
+      if (indisponivel) {
+        throw new ServicoIndisponivelException(
+          'O serviço de ligações do WhatsApp não respondeu. Tente de novo em instantes.',
+          { motivo: 'servico_ligacoes_indisponivel' },
+        );
+      }
+      throw new RegraVioladaException(
+        REGRA_NAO_OFICIAL,
+        doServico.codigo === 'nao_conectado'
+          ? 'O aparelho de ligações deste número está desconectado.'
+          : 'O WhatsApp não aceitou a ligação.',
+        {
+          motivo:
+            doServico.codigo === 'nao_conectado'
+              ? 'ligacoes_inativas'
+              : 'whatsapp_recusou',
+        },
+      );
+    }
+    // Os eventos do serviço podem ter chegado antes desta linha (eles trazem o ligacaoId).
+    await this.prisma.ligacao.updateMany({
+      where: { id: criada.id, idMeta: null },
+      data: { idMeta: idChamada },
+    });
+    const atual = await this.nucleo.carregar(this.prisma, criada.id);
+    if (ehTerminal(atual.estado)) {
+      // Cancelada enquanto o pedido ia ao WhatsApp: desliga lá também.
+      await this.ligacoesWa.agir(idChamada, 'desligar').catch(() => undefined);
     } else {
       await this.nucleo.agendarVigia(criada.id);
     }
@@ -202,7 +403,7 @@ export class LigacoesFeitasService {
     const ativa = await executarComoSistemaNoBanco(() =>
       this.prisma.ligacao.findFirst({
         where: {
-          provedor: 'WHATSAPP',
+          provedor: { in: [...PROVEDORES_WHATSAPP] },
           estado: { in: [...ESTADOS_ATIVOS] },
           OR: [{ atendenteId: usuarioId }, { contatoId, canalId }],
         },

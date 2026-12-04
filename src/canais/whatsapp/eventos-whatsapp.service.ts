@@ -117,12 +117,27 @@ export class EventosWhatsappService implements OnModuleInit {
     );
   }
 
-  /** Ligação recebida (R13.30): aviso na conversa e, se o gateway a recusou, o texto de recusa do número. */
+  /**
+   * Ligação recebida (R13.30): aviso na conversa e, se o gateway a recusou, o texto de recusa do número.
+   * Com as ligações pelo CRM ativas e conectadas (R13.31), a de voz fica com o serviço de ligações.
+   */
   private async registrarLigacao(evento: EventoLigacao): Promise<void> {
     const numero = await this.prisma.whatsappNumero.findUnique({
       where: { id: evento.numeroId },
-      select: { configuracao: true, pausadoEm: true },
+      select: { configuracao: true, pausadoEm: true, ligacoesEstado: true },
     });
+    if (
+      numero &&
+      !evento.video &&
+      !evento.offline &&
+      !evento.rejeitada &&
+      lerConfiguracao(numero.configuracao).ligacoesAtivas &&
+      numero.ligacoesEstado === 'CONECTADO'
+    ) {
+      // G14 (R13.31): a ligação de voz toca no CRM pelo serviço de ligações, que a registra em `ligacoes`
+      // (com o aviso na conversa e a notificação de perdida): o aviso da G8 seria duplicado.
+      return;
+    }
     await this.ligacoes.registrar({
       canalId: evento.canalId,
       idChamada: evento.idChamada,

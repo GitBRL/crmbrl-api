@@ -16,6 +16,13 @@ import { LigacoesRecebidasService } from './ligacoes-recebidas.service';
 import { LigacoesService } from './ligacoes.service';
 import { PermissoesDeLigacaoService } from './permissoes-de-ligacao.service';
 import { WebhookDeLigacoesService } from './webhook-ligacoes.service';
+import { AudioAoVivoService } from './nao-oficial/audio-ao-vivo.service';
+import { ClienteLigacoesWa } from './nao-oficial/cliente-ligacoes-wa';
+import {
+  EventosLigacoesWaController,
+  LigacoesDoNumeroController,
+} from './nao-oficial/ligacoes-nao-oficiais.controller';
+import { LigacoesNaoOficiaisService } from './nao-oficial/ligacoes-nao-oficiais.service';
 
 /**
  * Ligações pelo WhatsApp oficial (Onda E, R29): Calling API da Meta com o
@@ -27,11 +34,18 @@ import { WebhookDeLigacoesService } from './webhook-ligacoes.service';
  * - recebida (toque, atender, tempo esgotado): `LigacoesRecebidasService`;
  * - feita (permissão, connect, resposta SDP): `LigacoesFeitasService` e
  *   `PermissoesDeLigacaoService`;
- * - configuração por canal e liga/desliga na Meta: `ConfiguracaoDeLigacoesService`.
+ * - configuração por canal e liga/desliga na Meta: `ConfiguracaoDeLigacoesService`;
+ * - WhatsApp não oficial (G14, R13.31): serviço `ligacoes-wa` por HTTP (`nao-oficial/`), eventos em
+ *   `/interno/ligacoes-wa/eventos` e o áudio ao vivo por WebSocket repassado (`AudioAoVivoService`).
  */
 @Module({
   imports: [AtendimentoModule, CanaisComumModule, WhatsappOficialModule],
-  controllers: [LigacoesController, ConfiguracaoLigacoesController],
+  controllers: [
+    LigacoesController,
+    ConfiguracaoLigacoesController,
+    LigacoesDoNumeroController,
+    EventosLigacoesWaController,
+  ],
   providers: [
     GraphApi,
     GraphLigacoes,
@@ -43,6 +57,9 @@ import { WebhookDeLigacoesService } from './webhook-ligacoes.service';
     LigacoesRecebidasService,
     LigacoesFeitasService,
     WebhookDeLigacoesService,
+    ClienteLigacoesWa,
+    LigacoesNaoOficiaisService,
+    AudioAoVivoService,
   ],
   exports: [LigacoesService, ConfiguracaoDeLigacoesService],
 })

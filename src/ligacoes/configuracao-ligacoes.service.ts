@@ -1,3 +1,4 @@
+import { lerConfiguracao } from '../canais/whatsapp/protecoes';
 import { Injectable } from '@nestjs/common';
 import { ArquivosService } from '../arquivos/arquivos.service';
 import { AuditoriaService } from '../auditoria/auditoria.service';
@@ -163,7 +164,36 @@ export class ConfiguracaoDeLigacoesService {
       orderBy: { nome: 'asc' },
       select: { id: true, nome: true },
     });
-    return canais.map((canal) => ({ ...canal, botaoVisivel: true }));
+    const oficiais: CanalParaLigarDto[] = canais.map((canal) => ({
+      ...canal,
+      botaoVisivel: true,
+      provedor: 'WHATSAPP',
+      numeroId: null,
+    }));
+    // G14 (R13.31): números não oficiais com ligações ativas e o aparelho de ligações conectado.
+    const numeros = await this.prisma.whatsappNumero.findMany({
+      where: {
+        ligacoesEstado: 'CONECTADO',
+        canal: { ativo: true, excluidoEm: null },
+      },
+      select: {
+        id: true,
+        configuracao: true,
+        canal: { select: { id: true, nome: true } },
+      },
+    });
+    const naoOficiais: CanalParaLigarDto[] = numeros
+      .filter((numero) => lerConfiguracao(numero.configuracao).ligacoesAtivas)
+      .map((numero) => ({
+        id: numero.canal.id,
+        nome: numero.canal.nome,
+        botaoVisivel: true,
+        provedor: 'WHATSAPP_NAO_OFICIAL',
+        numeroId: numero.id,
+      }));
+    return [...oficiais, ...naoOficiais].sort((a, b) =>
+      a.nome.localeCompare(b.nome, 'pt-BR'),
+    );
   }
 
   async atualizar(

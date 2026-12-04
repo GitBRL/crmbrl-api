@@ -9,6 +9,9 @@
 #     2. troca este processo pelo Node (exec), que recebe os sinais de parada.
 #   "whatsapp"         o gateway de WhatsApp (node dist/whatsapp/main.js). Não
 #                      aplica migrations: sobe depois que a API está saudável.
+#   "ligacoes-wa-simulado"  o serviço de ligações do WhatsApp não oficial SIMULADO (G14).
+#   "ligacoes-wa"      o serviço de ligações do WhatsApp não oficial com o motor REAL (WhatsApp Web
+#                      num Chromium headless; imagem própria: Dockerfile.ligacoes-wa). Não usa o banco.
 #
 # Banco (R35.1): com DATABASE_URL_MIGRACAO (o dono do banco) e BANCO_APP_SENHA,
 # as migrations e o papel da aplicação (BANCO_APP_USUARIO, padrão crmbrl_app)
@@ -17,6 +20,22 @@
 # como antes (a API avisa no log e na Saúde do sistema). As variáveis do dono e
 # a senha não passam para os processos Node.
 set -eu
+
+if [ "${1:-}" = "ligacoes-wa" ]; then
+  # G14 (R13.31): motor real das ligações (WhatsApp Web por CDP). Sem banco: as variáveis do banco
+  # não passam ao processo.
+  shift
+  echo "docker-entrypoint: iniciando o serviço de ligações (WhatsApp Web)..."
+  exec env -u DATABASE_URL -u DATABASE_URL_MIGRACAO -u BANCO_APP_SENHA node dist/ligacoes/nao-oficial/motor-whatsapp-web/main.js "$@"
+fi
+
+if [ "${1:-}" = "ligacoes-wa-simulado" ]; then
+  # G14 (R13.31): serviço de ligações do WhatsApp não oficial SIMULADO (ambiente dos agentes e
+  # demonstração). Não usa o banco e nunca fala com o WhatsApp.
+  shift
+  echo "docker-entrypoint: iniciando o serviço de ligações SIMULADO..."
+  exec env -u DATABASE_URL -u DATABASE_URL_MIGRACAO -u BANCO_APP_SENHA node dist/ligacoes/nao-oficial/simulador/main.js "$@"
+fi
 
 if [ -n "${DATABASE_URL_MIGRACAO:-}" ] && [ -z "${BANCO_APP_SENHA:-}" ]; then
   echo "docker-entrypoint: BANCO_APP_SENHA não definida — a API conecta com o dono do banco (sem o papel próprio nem a RLS valendo)." >&2

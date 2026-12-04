@@ -10,6 +10,8 @@ import {
   TOKEN_INTERNO_DESENVOLVIMENTO,
   URL_PUBLICA_DESENVOLVIMENTO,
   type VariaveisDeAmbiente,
+  PORTA_PADRAO_LIGACOES_WA,
+  TOKEN_LIGACOES_WA_DESENVOLVIMENTO,
 } from './ambiente';
 
 const URL_DO_BANCO =
@@ -31,6 +33,7 @@ const PRODUCAO: VariaveisDeAmbiente = {
   ARQUIVOS_CHAVE: 'crmbrl',
   ARQUIVOS_SEGREDO: 'segredo-do-minio',
   WHATSAPP_TOKEN_INTERNO: TOKEN_INTERNO,
+  LIGACOES_WA_TOKEN_INTERNO: 'l'.repeat(40),
 };
 
 function ler(variaveis: VariaveisDeAmbiente) {
@@ -106,6 +109,10 @@ describe('lerAmbiente', () => {
         rdStationDialogoUrl: 'https://api.rd.services',
       },
       ligacoes: { stunUrls: [], esperaPreAceiteMs: 800 },
+      ligacoesWa: {
+        urlInterna: `http://localhost:${PORTA_PADRAO_LIGACOES_WA}`,
+        tokenInterno: TOKEN_LIGACOES_WA_DESENVOLVIMENTO,
+      },
       trescPlus: {
         ouvinteAtivo: true,
         reconciliacaoMinutos: 10,
@@ -681,5 +688,40 @@ describe('lerAmbiente', () => {
     expect(
       problemasDe({ DATABASE_URL: URL_DO_BANCO, LOG_FORMATO: 'xml' }),
     ).toHaveLength(1);
+  });
+});
+
+describe('Ambiente — ligações pelo WhatsApp não oficial (G14, R13.31)', () => {
+  it('desenvolvimento: serviço local na 3300, token de desenvolvimento sem aviso', () => {
+    const ambiente = ler({});
+    expect(ambiente.ligacoesWa.urlInterna).toBe('http://localhost:3300');
+    expect(ambiente.ligacoesWa.tokenInterno.length).toBeGreaterThanOrEqual(32);
+    expect(ambiente.avisos.join('\n')).not.toMatch(/LIGACOES_WA/);
+  });
+
+  it('URL sem barra final; token curto é recusado', () => {
+    expect(
+      ler({ LIGACOES_WA_URL_INTERNA: 'http://ligacoes-wa:3300/' }).ligacoesWa
+        .urlInterna,
+    ).toBe('http://ligacoes-wa:3300');
+    expect(
+      problemasDe({
+        DATABASE_URL: URL_DO_BANCO,
+        LIGACOES_WA_TOKEN_INTERNO: 'curto',
+      }).join('\n'),
+    ).toMatch(/LIGACOES_WA_TOKEN_INTERNO precisa ter/);
+  });
+
+  it('produção sem token: sobe com o recurso desligado (token vazio) e avisa', () => {
+    const { LIGACOES_WA_TOKEN_INTERNO: _semToken, ...semToken } = PRODUCAO;
+    const ambiente = lerAmbiente(semToken);
+    expect(ambiente.ligacoesWa.tokenInterno).toBe('');
+    expect(ambiente.avisos.join('\n')).toMatch(
+      /LIGACOES_WA_TOKEN_INTERNO não definido/,
+    );
+    expect(
+      lerAmbiente({ ...PRODUCAO, LIGACOES_WA_TOKEN_INTERNO: TOKEN_INTERNO })
+        .ligacoesWa.tokenInterno,
+    ).toBe(TOKEN_INTERNO);
   });
 });
