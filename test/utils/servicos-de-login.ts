@@ -20,7 +20,7 @@ export interface PedidoFalso {
   corpo?: Record<string, unknown>;
 }
 
-abstract class ServidorFalso {
+export abstract class ServidorFalso {
   url = '';
   pedidos: PedidoFalso[] = [];
   protected servidor?: Server;

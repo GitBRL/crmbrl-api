@@ -102,7 +102,7 @@ export const TAMANHO_MAXIMO_DA_RESPOSTA = 1_000_000;
  * resposta enorme ou sem fim não ocupar a memória. Falha de leitura no meio do corpo
  * vale como corpo vazio, como antes.
  */
-async function lerTexto(
+export async function lerTexto(
   resposta: Response,
   aplicativo: string,
 ): Promise<string> {

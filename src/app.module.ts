@@ -31,6 +31,7 @@ import { ImportacaoModule } from './importacao/importacao.module';
 import { GravacaoModule } from './ligacoes/gravacao/gravacao.module';
 import { LigacoesModule } from './ligacoes/ligacoes.module';
 import { TrescPlusModule } from './tresc-plus/tresc-plus.module';
+import { AgendaGoogleModule } from './agenda-google/agenda-google.module';
 import { LogsModule } from './logs/logs.module';
 import { NotificacoesModule } from './notificacoes/notificacoes.module';
 import { PrismaModule } from './prisma/prisma.module';
@@ -99,6 +100,8 @@ export class AppModule {
         CanaisModule,
         LigacoesModule,
         TrescPlusModule,
+        // G11: Google Agenda e Meet.
+        AgendaGoogleModule,
         GravacaoModule,
         ChatInternoModule,
         // Módulos de negócio (Onda B): importação, disparos, chatbot e automações.

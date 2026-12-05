@@ -141,6 +141,29 @@ export class BackupDoPainelDto {
   @ApiProperty({ type: Number, nullable: true }) idadeHoras!: number | null;
 }
 
+export class ErroDeSincronizacaoGoogleDto {
+  @ApiProperty({ format: 'uuid' }) atividadeId!: string;
+  @ApiProperty() titulo!: string;
+  @ApiProperty({ type: String, nullable: true }) erro!: string | null;
+  @ApiProperty({ type: String, nullable: true }) em!: string | null;
+}
+
+/** G11 (R6.15): Google Agenda e Meet. */
+export class GoogleDoPainelDto {
+  @ApiProperty({
+    description: 'O app do Google está cadastrado em Apps de login.',
+  })
+  appConfigurado!: boolean;
+  @ApiProperty({ description: 'Pessoas com a agenda CONECTADA.' })
+  conectados!: number;
+  @ApiProperty({ description: 'Pessoas que precisam conectar de novo.' })
+  reconectar!: number;
+  @ApiProperty({ description: 'Reuniões com erro de sincronização.' })
+  errosDeSincronizacao!: number;
+  @ApiProperty({ type: [ErroDeSincronizacaoGoogleDto] })
+  ultimosErros!: ErroDeSincronizacaoGoogleDto[];
+}
+
 export class SaudeDoSistemaDto {
   @ApiProperty() geradoEm!: string;
   @ApiProperty({ enum: ['ok', 'atencao', 'critico'] }) situacao!:
@@ -158,4 +181,6 @@ export class SaudeDoSistemaDto {
   @ApiProperty({ type: BackupDoPainelDto }) backup!: BackupDoPainelDto;
   @ApiProperty({ description: 'A API tem SMTP para enviar os alertas.' })
   emailConfigurado!: boolean;
+  @ApiProperty({ type: GoogleDoPainelDto, nullable: true })
+  google!: GoogleDoPainelDto | null;
 }

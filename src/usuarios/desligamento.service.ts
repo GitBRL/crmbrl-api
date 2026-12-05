@@ -16,7 +16,13 @@ import {
   RegraVioladaException,
   SemPermissaoException,
 } from '../comum/erros/excecoes';
+import {
+  pedirEncerramentoDaAgendaGoogle,
+  pedirSincronizacaoGoogle,
+  PRIORIDADE_DO_LOTE,
+} from '../atividades/sincronizacao-google';
 import { EventosDominioService } from '../eventos/eventos-dominio.service';
+import { FilaService } from '../fila/fila.service';
 import { NotificacoesService } from '../notificacoes/notificacoes.service';
 import { TIPOS_NOTIFICACAO } from '../notificacoes/tipos-notificacao';
 import { PrismaService, type Tx } from '../prisma/prisma.service';
@@ -127,6 +133,7 @@ export class DesligamentoService {
     private readonly eventos: EventosDominioService,
     private readonly notificacoes: NotificacoesService,
     private readonly sessoes: SessoesService,
+    private readonly fila: FilaService,
   ) {}
 
   /** Prévia (R7.1): quem vai receber e quanto, sem alterar nada. */
@@ -526,6 +533,15 @@ export class DesligamentoService {
         negocioId: true,
       },
     });
+    // G11 (R6.12): as reuniões mudam de agenda do Google (sai da de quem saiu, entra na do destinatário).
+    await pedirSincronizacaoGoogle(
+      tx,
+      this.fila,
+      atividades.map(({ id }) => id),
+      PRIORIDADE_DO_LOTE,
+    );
+    // …e a agenda de quem saiu é revogada e apagada depois dessas sincronizações (job com espera).
+    await pedirEncerramentoDaAgendaGoogle(tx, this.fila, usuario.id);
     // Negócios abertos: cada parte para quem pode ser responsável no funil (ajuste da R7.3, R5.13).
     const negocios: {
       id: string;

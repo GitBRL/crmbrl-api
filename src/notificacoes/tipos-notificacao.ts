@@ -25,6 +25,8 @@ export const TIPOS_NOTIFICACAO = {
   INTEGRACAO_PRECISA_ATENCAO: 'integracao.precisa_atencao',
   /** Líder desligado deixou a equipe sem líder (Admin, R7.3). */
   EQUIPE_SEM_LIDER: 'equipe.sem_lider',
+  /** O Google recusou o acesso à agenda da pessoa: conectar de novo (R6.11). */
+  AGENDA_GOOGLE_RECONECTAR: 'agenda_google.reconectar',
 } as const;
 
 export type TipoNotificacao =

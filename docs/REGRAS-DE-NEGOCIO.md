@@ -501,6 +501,61 @@ converteu `LIDER_X` → (`LIDER`, `X`) e `X` → (`MEMBRO`, `X`).
   seg–sex 08:00–18:00, America/Sao_Paulo. `PATCH /usuarios/:id/horario-de-trabalho` (`null`
   volta ao padrão): a própria pessoa ou o Admin (outros: 403), auditado em `usuario.atualizado`.
   O valor em vigor sai em `GET /auth/eu`, nos usuários e na agenda.
+- **R6.11** Agenda do Google (G11). Cada pessoa conecta a **própria** agenda do Google (OAuth 2.0 do
+  usuário, Workspace ou Gmail; nada de conta de serviço) com o app cadastrado pelo Admin em Configurações ›
+  Apps de login (provedor `GOOGLE`: Client ID `…apps.googleusercontent.com` e segredo cifrado; endereço de
+  retorno `…/api/v1/publico/agenda-google/oauth/retorno`). Escopos `openid email profile` +
+  `https://www.googleapis.com/auth/calendar.events`, `access_type=offline`, `prompt=consent`. Rotas da própria
+  sessão: `GET /agenda-google/conexao`, `POST /agenda-google/conexao/iniciar` (422 sem app), `DELETE
+/agenda-google/conexao` (revoga no Google e apaga; os eventos ficam na agenda); `GET
+/agenda-google/usuarios-conectados`; Admin: `GET /agenda-google/conexoes`. O retorno segue a R32.23 (state
+  assinado, de uso único, 10 min, `/retorno-login?app=google&resultado=…`); sem o escopo da agenda (consentimento
+  granular) → `motivo=escopo_negado` e não conecta. O retorno só vale no navegador da **mesma pessoa logada**
+  que pediu (cookie de sessão; senão `motivo=sessao_diferente`, nada gravado). Reconectar com **outra conta
+  Google** não reaproveita o acesso antigo: os eventos do CRM saem da conta antiga, o acesso antigo é revogado e
+  as reuniões vão para a nova. No desligamento (R7.2), depois que as reuniões encaminhadas saem da agenda, a
+  conexão é revogada e apagada (job `agenda-google.encerrar-conexao`); gente inativa não aparece nas listas,
+  nos ocupados nem na saúde. Refresh e acesso cifrados (R10.3); o acesso é renovado
+  sozinho. O Google recusar a renovação (`invalid_grant`), o app sumir ou trocar de ID (com `confirmarTroca`) →
+  estado `RECONECTAR`, motivo em `ultimoErro`, notificação `agenda_google.reconectar` à pessoa e auditoria (ator
+  sistema). A troca de ID revoga os tokens antigos no Google. Só agendas `CONECTADA` de gente ativa contam como
+  uso do app (R32.22): com só `RECONECTAR`, o Admin pode remover o app.
+- **R6.12** Reunião → evento. A reunião (`REUNIAO` com início e fim) cujo responsável tem a agenda `CONECTADA`
+  vira evento na agenda principal dele: título, descrição (contato, negócio, responsável, link do CRM e a
+  descrição da atividade), início/fim no fuso do horário de trabalho do responsável (R6.10),
+  `extendedProperties.private.crmAtividadeId` e id próprio (`<id da atividade sem hífens>v<versão>`: o insert
+  repetido não duplica). Campos da atividade: `gerarMeet` (padrão sim: `conferenceData.createRequest`
+  `hangoutsMeet`, `requestId` = id + versão) e `convidarContato` (padrão não: convida o e-mail do contato com
+  `sendUpdates=all`; sem e-mail, ignorado). O convidado fica guardado: desmarcar o convite ou trocar o contato
+  tira só ele (com aviso) e preserva os convidados que a pessoa pôs no Google; cancelar com convidado avisa
+  (`sendUpdates=all`). Mudar nome/e-mail do contato, anonimizá-lo (R4.6) ou mudar o título do negócio
+  re-sincroniza as reuniões que estão no Google. A resposta traz `meetLink`, `googleEventoLink` e `sincronizacao
+{estado: PENDENTE|OK|ERRO, erro, em}` (nula quando nada vai ao Google). Tudo por fila
+  (`agenda-google.sincronizar-reuniao`, um job por atividade, que lê o estado atual): criar, editar (patch só
+  quando o conteúdo muda), trocar o responsável (apaga da agenda antiga e cria na nova; também no
+  desligamento, R7.3), cancelar ou deixar de ser reunião (apaga; reabrir cria de novo), concluir (o evento
+  fica). Falha passageira (429, 5xx, rede) tenta de novo com espera (até 5 vezes; `PENDENTE` com o erro);
+  recusa vira `ERRO`; agenda do responsável em `RECONECTAR` → `ERRO` até reconectar (ao conectar, as reuniões
+  pendentes futuras da pessoa vão para a agenda). Salvar a atividade nunca falha por causa do Google.
+  `POST /atividades/:id/google/sincronizar` tenta de novo (422 se não é reunião ou se o responsável não tem
+  agenda). O Meet em criação (`pending`) é conferido de novo a cada 5 s (até 6 vezes), e editar nesse meio-tempo não
+  pede outro. Evento apagado na agenda pela pessoa (volta `cancelled`) é restaurado na próxima alteração
+  (`status: confirmed`). A falha de um job antigo não sobrescreve o resultado de um mais novo.
+- **R6.13** Google → CRM: só **horários ocupados**. Os eventos da agenda principal das pessoas conectadas
+  (`events.list`, `singleEvents`; o escopo `calendar.events` não dá `freeBusy`) entram em `GET
+/atividades/agenda` como `ocupados: [{tipo: 'OCUPADO_GOOGLE', usuarioId, inicioEm, fimEm, diaInteiro,
+titulo}]` — `titulo` só para o dono da agenda — e nos conflitos (R6.9) como `{tipo: 'OCUPADO_GOOGLE', id:
+'google:…', titulo: 'Ocupado (Google)'}` (o dono vê o título). Não entram: cancelados, criados pelo CRM,
+  "Disponível" (`transparent`), recusados pela pessoa, local de trabalho e aniversários; dia inteiro ocupa (do
+  início ao fim do dia no fuso da pessoa), salvo se "Disponível" — sem `transparency` vale `opaque`. Cache de 5 minutos por pessoa e período. Google fora
+  do ar: a agenda e os conflitos saem sem os ocupados dela, com `googleIndisponivel: true`. Na pré-checagem de
+  conflito, o Google só é consultado para responsável ativo que quem pede vê e período de até 42 dias (mais:
+  400). Eventos do Google
+  não viram atividades.
+- **R6.14** Onde o Meet aparece: `meetLink` nas respostas de atividade, nos itens da agenda (R6.8) e na linha do
+  tempo (R3.5). Não há variável de reunião nos modelos de mensagem (as variáveis são de conversa, R12).
+- **R6.15** Saúde do sistema (R27): `painel.google {appConfigurado, conectados, reconectar,
+errosDeSincronizacao, ultimosErros}` e o alerta (aviso) `google_reconectar` enquanto alguém precisa reconectar.
 
 ## 7. Desligamento e encaminhamento
 

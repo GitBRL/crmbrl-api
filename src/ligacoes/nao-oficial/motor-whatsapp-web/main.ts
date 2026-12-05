@@ -88,6 +88,12 @@ async function principal(): Promise<void> {
   };
   process.on('SIGTERM', parar);
   process.on('SIGINT', parar);
+  // Uma falha solta de um número (ex.: apagar perfil, Chrome que caiu) não derruba os outros números.
+  process.on('unhandledRejection', (erro) => {
+    console.error(
+      `[ligacoes-wa] erro não tratado (o serviço continua): ${erro instanceof Error ? erro.message : String(erro)}`,
+    );
+  });
 }
 
 void principal();

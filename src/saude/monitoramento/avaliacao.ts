@@ -512,3 +512,25 @@ export function decidirEnvios(
   }
   return { enviar, registro: novoRegistro };
 }
+
+/** G11 (R6.15): pessoas com a agenda do Google para conectar de novo (as reuniões delas não sincronizam). */
+export function alertaDoGoogle(reconectar: number): Alerta[] {
+  if (reconectar <= 0) {
+    return [];
+  }
+  return [
+    {
+      chave: 'google:reconectar',
+      codigo: 'google_reconectar',
+      gravidade: 'aviso',
+      titulo:
+        reconectar === 1
+          ? '1 pessoa precisa reconectar a agenda do Google'
+          : `${reconectar} pessoas precisam reconectar a agenda do Google`,
+      detalhe:
+        'O Google recusou o acesso (revogado, senha trocada, app mudou ou app em modo de teste por mais de 7 dias). As reuniões dessas pessoas não vão para a agenda delas até reconectarem.',
+      dica: 'Cada pessoa reconecta em Configurações > Minha agenda do Google (ela já recebeu uma notificação). Se forem todas, confira o app do Google em Configurações > Apps de login.',
+      porEmail: false,
+    },
+  ];
+}

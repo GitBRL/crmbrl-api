@@ -8,6 +8,7 @@ import {
   IsUUID,
   MaxLength,
   ValidateIf,
+  IsBoolean,
 } from 'class-validator';
 import {
   PrioridadeAtividade,
@@ -174,4 +175,22 @@ export class AtualizarAtividadeDto {
   @IsOptional()
   @IsDataHoraComFuso({ message: MENSAGEM_DATA_HORA })
   novaData?: string;
+
+  @ApiPropertyOptional({
+    default: true,
+    description:
+      'R6.12 — reunião com responsável que conectou a agenda do Google: gera o link do Google Meet no evento.',
+  })
+  @IsOptional()
+  @IsBoolean({ message: 'deve ser verdadeiro ou falso' })
+  gerarMeet?: boolean;
+
+  @ApiPropertyOptional({
+    default: false,
+    description:
+      'R6.12 — o Google manda o convite da reunião ao e-mail do contato (sem e-mail no contato, é ignorado).',
+  })
+  @IsOptional()
+  @IsBoolean({ message: 'deve ser verdadeiro ou falso' })
+  convidarContato?: boolean;
 }

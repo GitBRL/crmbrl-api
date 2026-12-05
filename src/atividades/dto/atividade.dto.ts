@@ -106,6 +106,18 @@ export class NegocioResumoDto {
   funilId: string;
 }
 
+/** G11 (R6.12): o estado da reunião no Google Agenda. */
+export class SincronizacaoGoogleDto {
+  @ApiProperty({ enum: ['PENDENTE', 'OK', 'ERRO'] })
+  estado: 'PENDENTE' | 'OK' | 'ERRO';
+
+  @ApiPropertyOptional({ nullable: true, type: String })
+  erro: string | null;
+
+  @ApiPropertyOptional({ nullable: true, type: String, format: 'date-time' })
+  em: string | null;
+}
+
 export class AtividadeDto {
   @ApiProperty({ format: 'uuid' })
   id: string;
@@ -239,6 +251,39 @@ export class AtividadeDto {
   })
   conflitos?: ConflitoDto[];
 
+  @ApiProperty({
+    description:
+      'R6.12 — gerar o link do Google Meet quando o responsável tem a agenda do Google conectada.',
+  })
+  gerarMeet: boolean;
+
+  @ApiProperty({
+    description: 'R6.12 — o Google convida o e-mail do contato.',
+  })
+  convidarContato: boolean;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    type: String,
+    example: 'https://meet.google.com/abc-defg-hij',
+  })
+  meetLink: string | null;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    type: String,
+    description: 'O evento no Google Agenda do responsável.',
+  })
+  googleEventoLink: string | null;
+
+  @ApiPropertyOptional({
+    type: SincronizacaoGoogleDto,
+    nullable: true,
+    description:
+      'R6.12 — `null` quando a reunião não vai ao Google (responsável sem agenda conectada ou outro tipo).',
+  })
+  sincronizacao: SincronizacaoGoogleDto | null;
+
   @ApiProperty({ format: 'date-time' })
   atualizadoEm: string;
 
@@ -287,6 +332,17 @@ export class AtividadeDto {
       encaminhadaDe: resumoDoUsuario(atividade.encaminhadaDe),
       encaminhadaEm: iso(atividade.encaminhadaEm),
       criadoEm: atividade.criadoEm.toISOString(),
+      gerarMeet: atividade.gerarMeet,
+      convidarContato: atividade.convidarContato,
+      meetLink: atividade.meetLink,
+      googleEventoLink: atividade.googleEventoLink,
+      sincronizacao: atividade.googleSincronizacao
+        ? {
+            estado: atividade.googleSincronizacao,
+            erro: atividade.googleSincronizacaoErro,
+            em: iso(atividade.googleSincronizadoEm),
+          }
+        : null,
       atualizadoEm: atividade.atualizadoEm.toISOString(),
     };
   }

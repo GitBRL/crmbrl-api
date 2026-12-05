@@ -465,6 +465,7 @@ export class LinhaDoTempoService {
       empresaId: atividade.empresaId,
       negocioId: negocioVisivel ? atividade.negocioId : null,
       criadoEm: atividade.criadoEm.toISOString(),
+      meetLink: atividade.meetLink,
     };
   }
 }

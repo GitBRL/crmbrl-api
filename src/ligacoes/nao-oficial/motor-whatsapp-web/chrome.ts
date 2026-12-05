@@ -161,6 +161,8 @@ export const abrirChrome: AbrirNavegador = async (o) => {
         processo.kill('SIGTERM');
         for (let i = 0; i < 30 && !saiu; i++) await esperar(100);
         matar();
+        // Espera o processo sair de fato (os filhos soltam o perfil) antes de quem chamou apagar a pasta.
+        for (let i = 0; i < 30 && !saiu; i++) await esperar(100);
       },
     };
   } catch (erro) {
