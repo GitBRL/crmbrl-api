@@ -495,13 +495,33 @@ export class ServicoMotorWhatsappWeb {
     }
     await n.sessao.fechar();
     if (this.numeros.get(n.id) === n) this.numeros.delete(n.id);
-    await rm(this.pastaDoNumero(n.id), { recursive: true, force: true });
+    await this.apagarPasta(n.id);
+  }
+
+  /**
+   * Apaga o perfil do número. O Chrome (e os processos filhos dele) podem ainda estar soltando arquivos
+   * logo depois de fechado: tenta de novo (ENOTEMPTY/EBUSY) e, se não der, só registra — uma falha aqui
+   * nunca pode derrubar o serviço (os outros números continuam).
+   */
+  private async apagarPasta(numeroId: string): Promise<void> {
+    try {
+      await rm(this.pastaDoNumero(numeroId), {
+        recursive: true,
+        force: true,
+        maxRetries: 10,
+        retryDelay: 300,
+      });
+    } catch (erro) {
+      this.log(
+        `número ${numeroId}: não consegui apagar o perfil: ${erro instanceof Error ? erro.message : String(erro)}`,
+      );
+    }
   }
 
   private async remover(numeroId: string): Promise<void> {
     const n = this.numeros.get(numeroId);
     if (!n) {
-      await rm(this.pastaDoNumero(numeroId), { recursive: true, force: true });
+      await this.apagarPasta(numeroId);
       return;
     }
     for (const c of this.chamadas.values()) {
@@ -530,7 +550,9 @@ export class ServicoMotorWhatsappWeb {
           motivo: 'O aparelho de ligações foi desconectado pelo celular.',
           desvinculado: true,
         });
-        void this.descartar(n, false);
+        void this.descartar(n, false).catch((e: unknown) =>
+          this.log(`número ${n.id}: falha ao descartar: ${String(e)}`),
+        );
         return;
       }
       if (
@@ -540,7 +562,9 @@ export class ServicoMotorWhatsappWeb {
         this.mudarNumero(n, 'DESCONECTADO', {
           motivo: 'O QR do aparelho de ligações não foi lido a tempo.',
         });
-        void this.descartar(n, false);
+        void this.descartar(n, false).catch((e: unknown) =>
+          this.log(`número ${n.id}: falha ao descartar: ${String(e)}`),
+        );
         return;
       }
       if (foto.qr && foto.qr !== n.qr) {

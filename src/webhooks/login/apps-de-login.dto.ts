@@ -8,13 +8,18 @@ import {
   OpcionalNaoNulo,
 } from '../dto-comum';
 
-export const APLICATIVOS_DE_LOGIN = ['META', 'TYPEFORM', 'RD_STATION'] as const;
+export const APLICATIVOS_DE_LOGIN = [
+  'META',
+  'TYPEFORM',
+  'RD_STATION',
+  'GOOGLE',
+] as const;
 
 export class GravarAppDeLoginDto {
   @ApiProperty({
     example: '1234567890123456',
     description:
-      'ID do app no serviço (Meta: o ID numérico do app; Typeform e RD Station: o client ID).',
+      'ID do app no serviço (Meta: o ID numérico do app; Typeform e RD Station: o client ID; Google: o ID do cliente OAuth, `…apps.googleusercontent.com`).',
   })
   @Transform(aparar)
   @IsString({ message: MENSAGEM_TEXTO })
@@ -43,7 +48,7 @@ export class GravarAppDeLoginDto {
 export class EmUsoDoAppDto {
   @ApiProperty({
     description:
-      'Conexões (Facebook marcadas com o app das Configurações; conexões de Typeform e RD Station).',
+      'Conexões (Facebook marcadas com o app das Configurações; conexões de Typeform e RD Station; Google: pessoas com a agenda conectada).',
   })
   conexoes: number;
 
@@ -101,7 +106,7 @@ export class AppDeLoginDto {
   @ApiProperty({
     example: 'https://crm.brl.com.br/api/v1/publico/facebook/oauth/retorno',
     description:
-      'Endereço de retorno (redirect URI) a cadastrar no app do serviço. Meta: `…/publico/facebook/oauth/retorno`; Typeform e RD Station: `…/publico/conexoes/oauth/retorno`.',
+      'Endereço de retorno (redirect URI) a cadastrar no app do serviço. Meta: `…/publico/facebook/oauth/retorno`; Typeform e RD Station: `…/publico/conexoes/oauth/retorno`; Google: `…/publico/agenda-google/oauth/retorno`.',
   })
   enderecoDeRetorno: string;
 
@@ -111,7 +116,7 @@ export class AppDeLoginDto {
   @ApiProperty({
     type: [String],
     description:
-      'Escopos que o CRM pede no login (Meta e Typeform; vazio no RD Station).',
+      'Escopos que o CRM pede no login (Meta, Typeform e Google; vazio no RD Station).',
   })
   escopos: string[];
 

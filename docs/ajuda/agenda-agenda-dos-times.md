@@ -3,7 +3,7 @@ titulo: Agenda dos times
 area: atividades
 telas: [/agenda]
 papeis: Membro vê a própria agenda; líder, a sua e a dos liderados da área; C-level e Admin, a de todos. Cada pessoa edita o próprio horário de trabalho; o Admin edita o de qualquer um.
-palavras-chave: [agenda, calendário, reunião, horário, conflito, horário de trabalho, time, disponibilidade, semana, dia, arrastar]
+palavras-chave: [agenda, ocupado (google), google agenda, meet, calendário, reunião, horário, conflito, horário de trabalho, time, disponibilidade, semana, dia, arrastar]
 ---
 # Agenda dos times
 
@@ -23,6 +23,9 @@ A grade cobre as 24 horas e abre nas 07:00; role para ver o resto. A linha color
 1. Clique num horário vazio da coluna (uma hora) ou arraste para marcar do início ao fim. O botão **Nova reunião** faz o mesmo sem o mouse.
 2. A criação já vem como **Reunião**, com o responsável da coluna e o horário escolhido. Escreva o título e, se quiser, vincule a um contato, empresa ou negócio.
 3. Se o responsável já tem outra reunião naquele horário, o CRM avisa antes de criar. O aviso não bloqueia: clique em **Adicionar mesmo assim** para marcar mesmo assim.
+
+## Compromissos do Google
+Quem conectou a agenda do Google (veja [Agenda do Google e Google Meet](agenda-google-e-meet.md)) mostra na coluna os blocos **Ocupado (Google)**. Só o dono vê o título; os outros veem só "Ocupado (Google)". Esses blocos não abrem nem se arrastam, mas entram no aviso de conflito ao marcar reunião. Se o Google não responder, aparece um aviso discreto e a agenda mostra só o que está no CRM.
 
 ## Abrir ou mudar um compromisso
 Clique no compromisso para ver o detalhe, concluir, editar ou cancelar. Para **mudar o horário**, arraste um compromisso pendente para outro horário da coluna (o aviso de conflito também aparece); pelo teclado, abra o compromisso e use **Editar**. Quando você muda o horário de uma reunião e ela passa a coincidir com outra, o CRM avisa depois de salvar.

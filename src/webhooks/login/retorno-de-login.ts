@@ -6,7 +6,8 @@
  */
 import type { ModoDeLogin } from './estado-do-login';
 
-export type AplicativoDoRetorno = 'facebook' | 'typeform' | 'rd-station';
+export type AplicativoDoRetorno =
+  'facebook' | 'typeform' | 'rd-station' | 'google';
 export type ResultadoDoLogin = 'conectado' | 'cancelado' | 'erro';
 
 export const CAMINHO_DA_PAGINA_DE_RETORNO = '/retorno-login';

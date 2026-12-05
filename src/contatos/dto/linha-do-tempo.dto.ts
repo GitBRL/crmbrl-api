@@ -140,6 +140,13 @@ export class AtividadeDaLinhaDoTempoDto {
 
   @ApiProperty({ format: 'date-time' })
   criadoEm: string;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'R6.12 — o link do Google Meet da reunião.',
+  })
+  meetLink: string | null;
 }
 
 /** Ligação do WhatsApp na linha do tempo (R29.8): só a quem vê a ligação (R12). O painel completo abre em `/atendimento/ligacoes/:id`. */

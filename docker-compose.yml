@@ -84,6 +84,11 @@ x-ambiente-da-imagem: &ambiente-da-imagem
   TYPEFORM_DIALOGO_URL: ${TYPEFORM_DIALOGO_URL:-https://api.typeform.com}
   RD_STATION_API_URL: ${RD_STATION_API_URL:-https://api.rd.services}
   RD_STATION_DIALOGO_URL: ${RD_STATION_DIALOGO_URL:-https://api.rd.services}
+  # Google Agenda e Meet (G11): diálogo OAuth (navegador), token/revogação e APIs. Só mudam para o Google simulado
+  # do ambiente dos agentes; o app do Google (Client ID e segredo) é cadastrado em Configurações > Apps de login.
+  GOOGLE_OAUTH_URL: ${GOOGLE_OAUTH_URL:-https://accounts.google.com}
+  GOOGLE_TOKEN_URL: ${GOOGLE_TOKEN_URL:-https://oauth2.googleapis.com}
+  GOOGLE_API_URL: ${GOOGLE_API_URL:-https://www.googleapis.com}
   # Ligações pelo WhatsApp oficial (R29): STUN opcional do navegador e espera entre pre_accept e accept.
   LIGACOES_STUN_URLS: ${LIGACOES_STUN_URLS:-}
   LIGACOES_ESPERA_PRE_ACEITE_MS: ${LIGACOES_ESPERA_PRE_ACEITE_MS:-800}

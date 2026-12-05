@@ -12,6 +12,7 @@ import {
 import {
   type Alerta,
   alertaDaTranscricao,
+  alertaDoGoogle,
   alertaDoPapelDoBanco,
   alertaDoGateway,
   alertasDeBackup,
@@ -65,6 +66,21 @@ export interface FatosDoSistema {
   backupTexto: string | null;
   /** R35.1: o papel com que a API conecta ao banco (`null` = não deu para ler). */
   papelDoBanco?: PapelDaConexao | null;
+  /** G11 (R6.15): Google Agenda e Meet (`null` = não deu para ler). */
+  google?: FatosDoGoogle | null;
+}
+
+export interface FatosDoGoogle {
+  appConfigurado: boolean;
+  conectados: number;
+  reconectar: number;
+  errosDeSincronizacao: number;
+  ultimosErros: {
+    atividadeId: string;
+    titulo: string;
+    erro: string | null;
+    em: Date | null;
+  }[];
 }
 
 export interface SaudeDoGatewayLida {
@@ -142,6 +158,7 @@ export class SaudeDoSistemaService {
       ...alertasDeDisco(disco),
       ...this.alertasDeConfiguracao(),
       ...alertaDoPapelDoBanco(fatos.papelDoBanco),
+      ...alertaDoGoogle(fatos.google?.reconectar ?? 0),
     ].sort(
       (a, b) =>
         Number(b.gravidade === 'critico') - Number(a.gravidade === 'critico'),
@@ -222,6 +239,20 @@ export class SaudeDoSistemaService {
         idadeHoras: backup.idadeHoras,
       },
       emailConfigurado,
+      google: fatos.google
+        ? {
+            appConfigurado: fatos.google.appConfigurado,
+            conectados: fatos.google.conectados,
+            reconectar: fatos.google.reconectar,
+            errosDeSincronizacao: fatos.google.errosDeSincronizacao,
+            ultimosErros: fatos.google.ultimosErros.map((e) => ({
+              atividadeId: e.atividadeId,
+              titulo: e.titulo,
+              erro: e.erro ? e.erro.slice(0, 300) : null,
+              em: e.em?.toISOString() ?? null,
+            })),
+          }
+        : null,
     };
     return { painel, alertas };
   }
@@ -238,6 +269,7 @@ export class SaudeDoSistemaService {
       bancoBytes,
       backup,
       papelDoBanco,
+      google,
     ] = await Promise.all([
       this.coletarFilas(),
       this.coletarGateway(),
@@ -249,6 +281,7 @@ export class SaudeDoSistemaService {
       this.coletarTamanhoDoBanco(),
       this.lerBackup(),
       this.prisma.papelDaConexao().catch(() => null),
+      this.coletarGoogle().catch(() => null),
     ]);
     return {
       filas,
@@ -262,6 +295,49 @@ export class SaudeDoSistemaService {
       bancoBytes,
       backupTexto: backup,
       papelDoBanco,
+      google,
+    };
+  }
+
+  /** G11 (R6.15): app do Google, pessoas conectadas/para reconectar e reuniões com erro. */
+  private async coletarGoogle(): Promise<FatosDoGoogle> {
+    const [app, porEstado, errosDeSincronizacao, ultimos] = await Promise.all([
+      this.prisma.appDeLogin.findUnique({
+        where: { aplicativo: 'GOOGLE' },
+        select: { id: true },
+      }),
+      // Gente desligada não conta (a conexão dela é revogada e apagada logo depois do desligamento).
+      this.prisma.conexaoAgendaGoogle.groupBy({
+        by: ['estado'],
+        where: { usuario: { ativo: true } },
+        _count: { _all: true },
+      }),
+      this.prisma.atividade.count({ where: { googleSincronizacao: 'ERRO' } }),
+      this.prisma.atividade.findMany({
+        where: { googleSincronizacao: 'ERRO' },
+        orderBy: { googleSincronizadoEm: 'desc' },
+        take: 5,
+        select: {
+          id: true,
+          titulo: true,
+          googleSincronizacaoErro: true,
+          googleSincronizadoEm: true,
+        },
+      }),
+    ]);
+    const contar = (estado: string) =>
+      porEstado.find((linha) => linha.estado === estado)?._count._all ?? 0;
+    return {
+      appConfigurado: app !== null,
+      conectados: contar('CONECTADA'),
+      reconectar: contar('RECONECTAR'),
+      errosDeSincronizacao,
+      ultimosErros: ultimos.map((a) => ({
+        atividadeId: a.id,
+        titulo: a.titulo,
+        erro: a.googleSincronizacaoErro,
+        em: a.googleSincronizadoEm,
+      })),
     };
   }
 

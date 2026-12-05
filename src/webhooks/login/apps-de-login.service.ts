@@ -23,6 +23,9 @@ import {
   ClienteDaGraphFacebook,
   ErroDaGraph,
 } from '../facebook/graph-facebook';
+import { ESCOPOS_DO_GOOGLE, revogar } from '../../agenda-google/cliente-google';
+import { NotificacoesService } from '../../notificacoes/notificacoes.service';
+import { TIPOS_NOTIFICACAO } from '../../notificacoes/tipos-notificacao';
 import type { AppDeLoginDto, GravarAppDeLoginDto } from './apps-de-login.dto';
 import { ESCOPOS_DO_TYPEFORM } from './clientes-oauth';
 
@@ -30,6 +33,7 @@ const NOME_DO_APP: Readonly<Record<AplicativoDeLogin, string>> = {
   META: 'Meta (Facebook, Instagram e Messenger)',
   TYPEFORM: 'Typeform',
   RD_STATION: 'RD Station',
+  GOOGLE: 'Google (Agenda e Meet)',
 };
 
 /** "O app da Meta", "O app do Typeform", "O app do RD Station". */
@@ -37,10 +41,36 @@ const ARTIGO_DO_APP: Readonly<Record<AplicativoDeLogin, string>> = {
   META: 'da Meta',
   TYPEFORM: 'do Typeform',
   RD_STATION: 'do RD Station',
+  GOOGLE: 'do Google',
 };
 
 const FORMATO_DO_ID_DA_META = /^[0-9]{1,40}$/;
 const FORMATO_DO_CLIENT_ID = /^[A-Za-z0-9._~-]{1,200}$/;
+/** R6.11 — o ID do cliente OAuth do Google: `<número do projeto>-<hash>.apps.googleusercontent.com`. */
+const FORMATO_DO_ID_DO_GOOGLE =
+  /^[0-9]{1,30}-[A-Za-z0-9_-]{1,120}\.apps\.googleusercontent\.com$/;
+
+const MENSAGEM_DO_FORMATO: Readonly<Record<AplicativoDeLogin, string>> = {
+  META: 'deve ser o ID numérico do app da Meta',
+  TYPEFORM: 'deve ter só letras, números, ponto, hífen e sublinhado',
+  RD_STATION: 'deve ter só letras, números, ponto, hífen e sublinhado',
+  GOOGLE:
+    'deve ser o ID do cliente OAuth do Google (termina em .apps.googleusercontent.com)',
+};
+
+function formatoDoId(aplicativo: AplicativoDeLogin): RegExp {
+  return aplicativo === 'META'
+    ? FORMATO_DO_ID_DA_META
+    : aplicativo === 'GOOGLE'
+      ? FORMATO_DO_ID_DO_GOOGLE
+      : FORMATO_DO_CLIENT_ID;
+}
+
+/** R6.11 — o retorno do "Conectar a agenda do Google" (relativo a `/api/v1`). */
+export const CAMINHO_DO_RETORNO_DO_GOOGLE =
+  'publico/agenda-google/oauth/retorno';
+/** Tela "Minha agenda do Google" no front. */
+export const LINK_DA_AGENDA_GOOGLE = '/configuracoes/agenda-google';
 
 export const MOTIVO_DA_TROCA_DE_APP =
   'O app de login mudou nas Configurações: conecte de novo.';
@@ -63,8 +93,9 @@ function erroDeCampo(campo: string, mensagem: string): DadosInvalidosException {
   return new DadosInvalidosException(resumirProblemas(campos), { campos });
 }
 
+/** O aplicativo das integrações que usam o app (o Google não tem integração de entrada). */
 const APLICATIVO_DA_INTEGRACAO: Readonly<
-  Record<AplicativoDeLogin, AplicativoIntegracao>
+  Partial<Record<AplicativoDeLogin, AplicativoIntegracao>>
 > = {
   META: 'FACEBOOK_LEAD_ADS',
   TYPEFORM: 'TYPEFORM',
@@ -86,6 +117,7 @@ export class AppsDeLoginService {
     private readonly cripto: CriptografiaService,
     private readonly auditoria: AuditoriaService,
     private readonly aplicativos: AplicativosService,
+    private readonly notificacoes: NotificacoesService,
     @Inject(AMBIENTE) private readonly ambiente: Ambiente,
   ) {}
 
@@ -143,8 +175,8 @@ export class AppsDeLoginService {
 
   async listar(): Promise<AppDeLoginDto[]> {
     return Promise.all(
-      (['META', 'TYPEFORM', 'RD_STATION'] as const).map((aplicativo) =>
-        this.paraDto(aplicativo),
+      (['META', 'TYPEFORM', 'RD_STATION', 'GOOGLE'] as const).map(
+        (aplicativo) => this.paraDto(aplicativo),
       ),
     );
   }
@@ -159,17 +191,8 @@ export class AppsDeLoginService {
     dto: GravarAppDeLoginDto,
   ): Promise<AppDeLoginDto> {
     const clientId = dto.clientId.trim();
-    if (
-      !(
-        aplicativo === 'META' ? FORMATO_DO_ID_DA_META : FORMATO_DO_CLIENT_ID
-      ).test(clientId)
-    ) {
-      throw erroDeCampo(
-        'clientId',
-        aplicativo === 'META'
-          ? 'deve ser o ID numérico do app da Meta'
-          : 'deve ter só letras, números, ponto, hífen e sublinhado',
-      );
+    if (!formatoDoId(aplicativo).test(clientId)) {
+      throw erroDeCampo('clientId', MENSAGEM_DO_FORMATO[aplicativo]);
     }
     const atual = await this.prisma.appDeLogin.findUnique({
       where: { aplicativo },
@@ -211,6 +234,8 @@ export class AppsDeLoginService {
     if (aplicativo === 'META') {
       await this.conferirParComAMeta(clientId, segredo);
     }
+    /** R6.11: na troca do app do Google, os tokens antigos são revogados depois de gravar. */
+    const tokensDoGoogle: string[] = [];
     const marcadas = await this.prisma.$transaction(async (tx) => {
       const tokenVerificacaoCifrado =
         aplicativo === 'META'
@@ -237,7 +262,14 @@ export class AppsDeLoginService {
       });
       const propagadas =
         atual && (mudouSegredo || trocouId)
-          ? await this.propagar(tx, aplicativo, clientId, segredo, trocouId)
+          ? await this.propagar(
+              tx,
+              aplicativo,
+              clientId,
+              segredo,
+              trocouId,
+              tokensDoGoogle,
+            )
           : { conexoes: [] as string[], canais: 0 };
       await this.auditoria.registrar(tx, {
         acao: atual ? 'app_de_login.atualizado' : 'app_de_login.configurado',
@@ -269,7 +301,24 @@ export class AppsDeLoginService {
     if (trocouId && marcadas.length > 0) {
       await this.marcarIntegracoes(aplicativo, marcadas);
     }
+    await this.revogarNoGoogle(tokensDoGoogle);
     return this.paraDto(aplicativo);
+  }
+
+  /** Revoga no Google os tokens do app antigo (melhor esforço: o app já não vale para eles). */
+  private async revogarNoGoogle(tokens: readonly string[]): Promise<void> {
+    const bases = {
+      oauthUrl: this.ambiente.integracoes.googleOauthUrl,
+      tokenUrl: this.ambiente.integracoes.googleTokenUrl,
+      apiUrl: this.ambiente.integracoes.googleApiUrl,
+    };
+    for (const token of tokens) {
+      await revogar(
+        bases,
+        (...argumentos) => globalThis.fetch(...argumentos),
+        token,
+      );
+    }
   }
 
   async remover(aplicativo: AplicativoDeLogin): Promise<void> {
@@ -341,8 +390,50 @@ export class AppsDeLoginService {
     clientId: string,
     segredo: string,
     trocouId: boolean,
+    tokensDoGoogle: string[] = [],
   ): Promise<{ conexoes: string[]; canais: number }> {
     const agora = new Date();
+    if (aplicativo === 'GOOGLE') {
+      if (!trocouId) {
+        return { conexoes: [], canais: 0 };
+      }
+      // R6.11: o app mudou — os tokens do app antigo não valem; cada pessoa conecta de novo.
+      // Os tokens guardados são revogados no Google depois de gravar (melhor esforço).
+      const afetadas = await tx.conexaoAgendaGoogle.findMany({
+        where: { estado: { in: ['CONECTADA', 'RECONECTAR'] } },
+        select: { usuarioId: true, refreshCifrado: true },
+      });
+      for (const { refreshCifrado } of afetadas) {
+        if (!refreshCifrado) continue;
+        try {
+          tokensDoGoogle.push(this.cripto.decifrar(refreshCifrado));
+        } catch {
+          // cifrado ilegível: nada a revogar
+        }
+      }
+      await tx.conexaoAgendaGoogle.updateMany({
+        where: { estado: { in: ['CONECTADA', 'RECONECTAR'] } },
+        data: {
+          estado: 'RECONECTAR',
+          refreshCifrado: null,
+          acessoCifrado: null,
+          acessoExpiraEm: null,
+          ultimoErro: MOTIVO_DA_TROCA_DE_APP,
+          ultimoErroEm: agora,
+        },
+      });
+      await this.notificacoes.notificarVarios(
+        tx,
+        afetadas.map(({ usuarioId }) => usuarioId),
+        {
+          tipo: TIPOS_NOTIFICACAO.AGENDA_GOOGLE_RECONECTAR,
+          titulo: 'Reconecte sua agenda do Google',
+          texto: MOTIVO_DA_TROCA_DE_APP,
+          link: LINK_DA_AGENDA_GOOGLE,
+        },
+      );
+      return { conexoes: [], canais: 0 };
+    }
     if (aplicativo !== 'META') {
       if (!trocouId) {
         return { conexoes: [], canais: 0 };
@@ -423,9 +514,13 @@ export class AppsDeLoginService {
     aplicativo: AplicativoDeLogin,
     conexaoIds: readonly string[],
   ): Promise<void> {
+    const daIntegracao = APLICATIVO_DA_INTEGRACAO[aplicativo];
+    if (!daIntegracao) {
+      return;
+    }
     const integracoes = await this.prisma.webhookEntrada.findMany({
       where: {
-        aplicativo: APLICATIVO_DA_INTEGRACAO[aplicativo],
+        aplicativo: daIntegracao,
         excluidoEm: null,
         ativo: true,
       },
@@ -446,6 +541,17 @@ export class AppsDeLoginService {
   // -------------------------------------------------------------------------
 
   async emUso(aplicativo: AplicativoDeLogin): Promise<EmUsoDoApp> {
+    if (aplicativo === 'GOOGLE') {
+      return {
+        // Só quem está ativo e com a agenda funcionando conta como uso: RECONECTAR e gente
+        // desligada não prendem o app (removê-lo deixa essas conexões sem efeito).
+        conexoes: await this.prisma.conexaoAgendaGoogle.count({
+          where: { estado: 'CONECTADA', usuario: { ativo: true } },
+        }),
+        canais: 0,
+        integracoes: 0,
+      };
+    }
     let conexaoIds: string[];
     let canais = 0;
     if (aplicativo === 'META') {
@@ -471,7 +577,7 @@ export class AppsDeLoginService {
       ).map(({ id }) => id);
     }
     const integracoes =
-      conexaoIds.length === 0
+      conexaoIds.length === 0 || !APLICATIVO_DA_INTEGRACAO[aplicativo]
         ? []
         : await this.prisma.webhookEntrada.findMany({
             where: {
@@ -495,7 +601,9 @@ export class AppsDeLoginService {
     const caminho =
       aplicativo === 'META'
         ? 'publico/facebook/oauth/retorno'
-        : 'publico/conexoes/oauth/retorno';
+        : aplicativo === 'GOOGLE'
+          ? CAMINHO_DO_RETORNO_DO_GOOGLE
+          : 'publico/conexoes/oauth/retorno';
     return `${this.ambiente.urlPublica}/${PREFIXO_DAS_ROTAS}/v${VERSAO_PADRAO_DA_API}/${caminho}`;
   }
 
@@ -527,7 +635,9 @@ export class AppsDeLoginService {
           ? [...ESCOPOS_DO_FACEBOOK]
           : aplicativo === 'TYPEFORM'
             ? [...ESCOPOS_DO_TYPEFORM]
-            : [],
+            : aplicativo === 'GOOGLE'
+              ? [...ESCOPOS_DO_GOOGLE]
+              : [],
       webhook:
         aplicativo === 'META' && decifrado
           ? {

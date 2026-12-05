@@ -212,6 +212,7 @@ describe('Atividades — agenda dos times (e2e)', () => {
       {
         id: base.id,
         titulo: 'Existente',
+        tipo: 'REUNIAO',
         inicioEm: DIA('10:00').toISOString(),
         fimEm: DIA('11:00').toISOString(),
       },
@@ -310,6 +311,7 @@ describe('Atividades — agenda dos times (e2e)', () => {
       {
         id: existente.id,
         titulo: 'Horário ocupado',
+        tipo: 'REUNIAO',
         inicioEm: DIA('10:00').toISOString(),
         fimEm: DIA('11:00').toISOString(),
       },

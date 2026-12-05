@@ -113,12 +113,22 @@ export class FiltroConflitosDto {
 }
 
 export class ConflitoDto {
-  @ApiProperty({ format: 'uuid' })
+  @ApiProperty({
+    description:
+      'Reunião: o id da atividade (uuid). Ocupado do Google: `google:<hash>` (não abre nada).',
+  })
   id: string;
 
   @ApiProperty({
+    enum: ['REUNIAO', 'OCUPADO_GOOGLE'],
     description:
-      '"Horário ocupado" quando quem pede não pode ver a reunião (R6.4).',
+      'R6.13 — `OCUPADO_GOOGLE`: um horário ocupado na agenda do Google do responsável.',
+  })
+  tipo: 'REUNIAO' | 'OCUPADO_GOOGLE';
+
+  @ApiProperty({
+    description:
+      '"Horário ocupado" quando quem pede não pode ver a reunião (R6.4); "Ocupado (Google)" no ocupado do Google de outra pessoa (R6.13).',
   })
   titulo: string;
 
@@ -132,6 +142,12 @@ export class ConflitoDto {
 export class ConflitosDto {
   @ApiProperty({ type: [ConflitoDto] })
   conflitos: ConflitoDto[];
+
+  @ApiProperty({
+    description:
+      'R6.13 — o Google do responsável não respondeu: os ocupados dele ficaram de fora.',
+  })
+  googleIndisponivel: boolean;
 }
 
 export class UsuarioDaAgendaDto {
@@ -161,6 +177,13 @@ export class UsuarioDaAgendaDto {
       '`{fusoHorario, dias:{"1":[{inicio,fim}]}}` (0 = domingo); o padrão quando a pessoa não definiu.',
   })
   horarioDeTrabalho: Record<string, unknown>;
+
+  @ApiPropertyOptional({
+    enum: ['CONECTADA', 'RECONECTAR'],
+    nullable: true,
+    description: 'R6.11 — a agenda do Google da pessoa.',
+  })
+  agendaGoogle: 'CONECTADA' | 'RECONECTAR' | null;
 }
 
 export class ItemDaAgendaDto {
@@ -194,6 +217,41 @@ export class ItemDaAgendaDto {
 
   @ApiPropertyOptional({ nullable: true, type: Object })
   negocio: { id: string; titulo: string } | null;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    type: String,
+    description: 'R6.12 — o link do Google Meet da reunião.',
+  })
+  meetLink: string | null;
+}
+
+/** R6.13 — um horário ocupado na agenda do Google de uma pessoa. */
+export class OcupadoGoogleDto {
+  @ApiProperty({ enum: ['OCUPADO_GOOGLE'] })
+  tipo: 'OCUPADO_GOOGLE';
+
+  @ApiProperty({ format: 'uuid' })
+  usuarioId: string;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  inicioEm: string;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  fimEm: string;
+
+  @ApiProperty({
+    description:
+      'Dia inteiro marcado como ocupado (do início ao fim do dia no fuso da pessoa).',
+  })
+  diaInteiro: boolean;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    type: String,
+    description: 'O título do evento: só para o próprio dono da agenda.',
+  })
+  titulo: string | null;
 }
 
 export class AgendaDto {
@@ -202,4 +260,13 @@ export class AgendaDto {
 
   @ApiProperty({ type: [ItemDaAgendaDto] })
   itens: ItemDaAgendaDto[];
+
+  @ApiProperty({ type: [OcupadoGoogleDto] })
+  ocupados: OcupadoGoogleDto[];
+
+  @ApiProperty({
+    description:
+      'R6.13 — o Google de alguma pessoa não respondeu (os ocupados dela ficaram de fora).',
+  })
+  googleIndisponivel: boolean;
 }

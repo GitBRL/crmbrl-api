@@ -107,6 +107,9 @@ describe('lerAmbiente', () => {
         typeformDialogoUrl: 'https://api.typeform.com',
         rdStationUrl: 'https://api.rd.services',
         rdStationDialogoUrl: 'https://api.rd.services',
+        googleOauthUrl: 'https://accounts.google.com',
+        googleTokenUrl: 'https://oauth2.googleapis.com',
+        googleApiUrl: 'https://www.googleapis.com',
       },
       ligacoes: { stunUrls: [], esperaPreAceiteMs: 800 },
       ligacoesWa: {
@@ -574,6 +577,26 @@ describe('lerAmbiente', () => {
         RD_STATION_API_URL: 'ftp://rd',
       }).join(' '),
     ).toMatch(/TYPEFORM_DIALOGO_URL[\s\S]*RD_STATION_API_URL/);
+  });
+
+  it('R6.11 — o Google (diálogo, token e API) tem padrão real, aceita as falsas e recusa endereço inválido', () => {
+    expect(
+      ler({
+        GOOGLE_OAUTH_URL: 'http://127.0.0.1:3296/google/',
+        GOOGLE_TOKEN_URL: 'http://apoio:8096/google',
+        GOOGLE_API_URL: 'http://apoio:8096/google/',
+      }).integracoes,
+    ).toMatchObject({
+      googleOauthUrl: 'http://127.0.0.1:3296/google',
+      googleTokenUrl: 'http://apoio:8096/google',
+      googleApiUrl: 'http://apoio:8096/google',
+    });
+    expect(
+      problemasDe({
+        DATABASE_URL: URL_DO_BANCO,
+        GOOGLE_API_URL: 'ftp://g',
+      }).join(' '),
+    ).toMatch(/GOOGLE_API_URL/);
   });
 
   it('R30 — transcrição: URL vazia desliga; limites e modelos validados', () => {

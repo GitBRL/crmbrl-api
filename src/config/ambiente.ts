@@ -51,6 +51,10 @@ export const TYPEFORM_DIALOGO_URL_PADRAO = 'https://api.typeform.com';
 export const RD_STATION_API_URL_PADRAO = 'https://api.rd.services';
 export const RD_STATION_DIALOGO_URL_PADRAO = 'https://api.rd.services';
 export const MANYCHAT_API_URL_PADRAO = 'https://api.manychat.com';
+/** G11 (R6.11): diálogo OAuth do Google (navegador), token/revogação e APIs (Calendar). */
+export const GOOGLE_OAUTH_URL_PADRAO = 'https://accounts.google.com';
+export const GOOGLE_TOKEN_URL_PADRAO = 'https://oauth2.googleapis.com';
+export const GOOGLE_API_URL_PADRAO = 'https://www.googleapis.com';
 
 /** Onde ficam os arquivos (R11): MinIO/S3 ou memória (testes). */
 export type DriverDeArquivos = 's3' | 'memoria';
@@ -123,6 +127,12 @@ export interface ConfiguracaoIntegracoes {
   readonly rdStationUrl: string;
   /** `RD_STATION_DIALOGO_URL`, sem barra no fim: o diálogo de login, aberto no NAVEGADOR do Admin (R32.26). */
   readonly rdStationDialogoUrl: string;
+  /** `GOOGLE_OAUTH_URL`, sem barra no fim: o diálogo do Google, aberto no NAVEGADOR da pessoa (R6.11). */
+  readonly googleOauthUrl: string;
+  /** `GOOGLE_TOKEN_URL`, sem barra no fim: `/token` e `/revoke` do OAuth do Google (R6.11). */
+  readonly googleTokenUrl: string;
+  /** `GOOGLE_API_URL`, sem barra no fim: Calendar API v3 (`/calendar/v3/…`) e userinfo (R6.12). */
+  readonly googleApiUrl: string;
 }
 
 export interface ConfiguracaoMeta {
@@ -344,6 +354,9 @@ export interface VariaveisDeAmbiente {
   TYPEFORM_DIALOGO_URL?: string;
   RD_STATION_API_URL?: string;
   RD_STATION_DIALOGO_URL?: string;
+  GOOGLE_OAUTH_URL?: string;
+  GOOGLE_TOKEN_URL?: string;
+  GOOGLE_API_URL?: string;
   LIGACOES_STUN_URLS?: string;
   LIGACOES_ESPERA_PRE_ACEITE_MS?: string;
   TRESC_PLUS_OUVINTE?: string;
@@ -415,6 +428,9 @@ const NOMES_DAS_VARIAVEIS: readonly (keyof VariaveisDeAmbiente)[] = [
   'TYPEFORM_DIALOGO_URL',
   'RD_STATION_API_URL',
   'RD_STATION_DIALOGO_URL',
+  'GOOGLE_OAUTH_URL',
+  'GOOGLE_TOKEN_URL',
+  'GOOGLE_API_URL',
   'LIGACOES_STUN_URLS',
   'LIGACOES_ESPERA_PRE_ACEITE_MS',
   'TRESC_PLUS_OUVINTE',
@@ -1538,6 +1554,27 @@ function lerIntegracoes(
         RD_STATION_DIALOGO_URL_PADRAO,
         problemas,
       ) ?? RD_STATION_DIALOGO_URL_PADRAO,
+    googleOauthUrl:
+      lerEnderecoHttp(
+        'GOOGLE_OAUTH_URL',
+        variaveis.GOOGLE_OAUTH_URL,
+        GOOGLE_OAUTH_URL_PADRAO,
+        problemas,
+      ) ?? GOOGLE_OAUTH_URL_PADRAO,
+    googleTokenUrl:
+      lerEnderecoHttp(
+        'GOOGLE_TOKEN_URL',
+        variaveis.GOOGLE_TOKEN_URL,
+        GOOGLE_TOKEN_URL_PADRAO,
+        problemas,
+      ) ?? GOOGLE_TOKEN_URL_PADRAO,
+    googleApiUrl:
+      lerEnderecoHttp(
+        'GOOGLE_API_URL',
+        variaveis.GOOGLE_API_URL,
+        GOOGLE_API_URL_PADRAO,
+        problemas,
+      ) ?? GOOGLE_API_URL_PADRAO,
   };
 }
 
