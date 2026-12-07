@@ -225,6 +225,45 @@ describe('WhatsApp — gateway simulado (e2e)', () => {
       .expect(409);
   });
 
+  it('cenário 520 — R13 — celular brasileiro sem o nono dígito cai no contato e na conversa de quem tem o número com o 9', async () => {
+    const { canal, numero } = await criarCanalWhatsapp(t);
+    await gateway.pedir('post', `/numeros/${numero.id}/conectar`).expect(202);
+    await gateway.aguardarStatus(numero.id, 'CONECTADO');
+    // Contato cadastrado (ou prospectado) com o 9; o WhatsApp manda o número sem ele.
+    const contato = await criarContato(t, {
+      nome: 'Elker',
+      telefone: '+55 31 98888-7777',
+    });
+    await gateway
+      .pedir('post', '/simulador/receber', {
+        numeroId: numero.id,
+        de: '553188887777',
+        nome: 'Elker Costa',
+        texto: 'Oi, sou eu',
+      })
+      .expect(202);
+    await drenarEventosDoGateway(t);
+    // E depois com o 9: continua a mesma pessoa e a mesma conversa.
+    await gateway
+      .pedir('post', '/simulador/receber', {
+        numeroId: numero.id,
+        de: '5531988887777',
+        texto: 'De novo',
+      })
+      .expect(202);
+    await drenarEventosDoGateway(t);
+    const conversas = await t.prisma.conversa.findMany({
+      where: { canalId: canal.id },
+      include: { mensagens: true },
+    });
+    expect(conversas).toHaveLength(1);
+    expect(conversas[0].contatoId).toBe(contato.id);
+    expect(conversas[0].mensagens).toHaveLength(2);
+    expect(await t.prisma.contato.count({ where: { excluidoEm: null } })).toBe(
+      1,
+    );
+  });
+
   it('R13 — envio: adaptador põe na fila do número, o gateway envia e os status voltam até LIDA', async () => {
     const { canal, numero } = await criarCanalWhatsapp(t);
     await gateway.pedir('post', `/numeros/${numero.id}/conectar`).expect(202);

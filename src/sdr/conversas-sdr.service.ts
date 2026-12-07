@@ -157,6 +157,8 @@ export interface EstadoDoSdrNaConversa {
   acoes: {
     assumir: boolean;
     devolver: boolean;
+    /** Zerar os contadores da conversa (tokens e mensagens da IA) e a IA volta a atender. */
+    reiniciar: boolean;
     aprovarSugestao: boolean;
     descartarSugestao: boolean;
   };
@@ -231,6 +233,18 @@ function decisaoDe(d: SdrDecisao, usuarios: Map<string, string>): DecisaoDoSdr {
     criadoEm: d.criadoEm.toISOString(),
   };
 }
+
+/** Situações em que "Devolver para a IA" vale. */
+const SITUACOES_QUE_DEVOLVEM: readonly string[] = [
+  'HUMANO',
+  'PASSADA_HUMANO',
+  'DESQUALIFICADA',
+];
+/** "Reiniciar a IA" vale também com a IA atendendo (zera só os contadores). */
+const SITUACOES_QUE_REINICIAM: readonly string[] = [
+  'ATIVA',
+  ...SITUACOES_QUE_DEVOLVEM,
+];
 
 @Injectable()
 export class ConversasSdrService {
@@ -375,6 +389,7 @@ export class ConversasSdrService {
         acoes: {
           assumir: false,
           devolver: false,
+          reiniciar: false,
           aprovarSugestao: false,
           descartarSugestao: false,
         },
@@ -454,6 +469,11 @@ export class ConversasSdrService {
           ['HUMANO', 'PASSADA_HUMANO', 'DESQUALIFICADA'].includes(
             estado.situacao,
           ) &&
+          modoDoCanal !== 'DESLIGADO' &&
+          this.ambiente.anthropic.configurada,
+        reiniciar:
+          aberta &&
+          SITUACOES_QUE_REINICIAM.includes(estado.situacao) &&
           modoDoCanal !== 'DESLIGADO' &&
           this.ambiente.anthropic.configurada,
         aprovarSugestao:
@@ -582,6 +602,26 @@ export class ConversasSdrService {
     usuario: UsuarioAutenticado,
     conversaId: string,
   ): Promise<EstadoDoSdrNaConversa> {
+    return this.voltarParaIa(usuario, conversaId, false);
+  }
+
+  /**
+   * "Reiniciar a IA": zera os contadores da conversa (tokens e mensagens da IA) e a IA volta a
+   * atender. Serve para a conversa que parou no limite de tokens ou de mensagens. O orçamento do
+   * mês não muda (ele soma as decisões, não estes contadores).
+   */
+  async reiniciar(
+    usuario: UsuarioAutenticado,
+    conversaId: string,
+  ): Promise<EstadoDoSdrNaConversa> {
+    return this.voltarParaIa(usuario, conversaId, true);
+  }
+
+  private async voltarParaIa(
+    usuario: UsuarioAutenticado,
+    conversaId: string,
+    zerar: boolean,
+  ): Promise<EstadoDoSdrNaConversa> {
     const conversa = await this.conversas.visivel(
       this.prisma,
       usuario,
@@ -594,9 +634,8 @@ export class ConversasSdrService {
     if (!estado) {
       throw this.semEstado();
     }
-    if (
-      !['HUMANO', 'PASSADA_HUMANO', 'DESQUALIFICADA'].includes(estado.situacao)
-    ) {
+    const aceitas = zerar ? SITUACOES_QUE_REINICIAM : SITUACOES_QUE_DEVOLVEM;
+    if (!aceitas.includes(estado.situacao)) {
       throw new ConflitoException(
         estado.situacao === 'ATIVA'
           ? 'A IA já está atendendo esta conversa.'
@@ -630,30 +669,44 @@ export class ConversasSdrService {
       () =>
         this.prisma.$transaction(async (tx) => {
           const atual = await this.transicoes.travarEstado(tx, conversaId);
-          if (
-            !atual ||
-            !['HUMANO', 'PASSADA_HUMANO', 'DESQUALIFICADA'].includes(
-              atual.situacao,
-            )
-          ) {
+          if (!atual || !aceitas.includes(atual.situacao)) {
             throw new ConflitoException(
               'Esta conversa não pode voltar para a IA agora.',
             );
           }
+          const jaAtiva = atual.situacao === 'ATIVA';
           await tx.sdrConversa.update({
             where: { id: atual.id },
             data: {
-              situacao: 'ATIVA',
-              modo: modo === 'SUGESTAO' ? 'SUGESTAO' : 'AUTOMATICO',
-              origem: 'devolvida',
+              ...(jaAtiva
+                ? {}
+                : {
+                    situacao: 'ATIVA' as const,
+                    modo:
+                      modo === 'SUGESTAO'
+                        ? ('SUGESTAO' as const)
+                        : ('AUTOMATICO' as const),
+                    origem: 'devolvida',
+                    humanoId: null,
+                    situacaoDesde: new Date(),
+                  }),
               mensagensSemAvanco: 0,
-              humanoId: null,
-              motivo: `${usuario.nome} devolveu a conversa para a IA.`,
-              situacaoDesde: new Date(),
+              motivo: zerar
+                ? `${usuario.nome} reiniciou a IA nesta conversa.`
+                : `${usuario.nome} devolveu a conversa para a IA.`,
               execucaoDesde: null,
+              ...(zerar
+                ? {
+                    mensagensIa: 0,
+                    tokensEntrada: 0,
+                    tokensSaida: 0,
+                    tokensCacheLeitura: 0,
+                    tokensCacheEscrita: 0,
+                  }
+                : {}),
             },
           });
-          if (modo === 'AUTOMATICO' && conversa.responsavelId) {
+          if (!jaAtiva && modo === 'AUTOMATICO' && conversa.responsavelId) {
             const linha = await tx.conversa.findUniqueOrThrow({
               where: { id: conversaId },
             });
@@ -667,7 +720,9 @@ export class ConversasSdrService {
           await this.transicoes.registrarDecisao(tx, {
             conversaId,
             tipo: 'DEVOLVIDA',
-            titulo: `${usuario.nome} devolveu a conversa para a IA`,
+            titulo: zerar
+              ? `${usuario.nome} reiniciou a IA (tokens e mensagens da conversa zerados)`
+              : `${usuario.nome} devolveu a conversa para a IA`,
             modo,
             usuarioId: usuario.id,
           });

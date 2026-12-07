@@ -163,3 +163,13 @@ export function normalizarTelefoneOpcional(
   }
   return resultado.telefone;
 }
+
+/** `5511988887777` <-> `551188887777`: a outra forma de um celular brasileiro (com ou sem o nono dígito). */
+export function outraFormaDoCelularBr(telefone: string): string | null {
+  const comNove = /^55(\d{2})9(\d{8})$/.exec(telefone);
+  if (comNove) {
+    return `55${comNove[1]}${comNove[2]}`;
+  }
+  const semNove = /^55(\d{2})([6-9]\d{7})$/.exec(telefone);
+  return semNove ? `55${semNove[1]}9${semNove[2]}` : null;
+}
