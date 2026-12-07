@@ -2716,6 +2716,9 @@ cliente e a mesma chamada do assistente (R25). Nos testes e no ambiente dos agen
   automático a conversa é **distribuída pela fila** (rodízio ou menor carga; o escolhido é notificado) e o
   lead recebe a resposta da IA (ou a **mensagem de passagem** da configuração, quando a IA não foi chamada).
   Estado `PASSADA_HUMANO`; evento `sdr.passou_para_humano`.
+- **R31.2a** **Conversa humanizada (07/12/2026).** As instruções fixas do SDR proíbem menus, opções numeradas,
+  listas e "responda com o número", mesmo que a base de conhecimento ou o tom os mostrem: a IA reescreve como
+  pergunta aberta, com exemplos dentro da frase. Continua se apresentando como assistente virtual e nunca nega ser IA.
 - **R31.7** **Humano e IA.** No **automático**, quando uma pessoa **envia mensagem** na conversa, **assume**
   (botão "Assumir" ou o "Assumir" do Atendimento) ou **transfere**, a IA para (`HUMANO`, com quem assumiu); o
   turno que estava pensando é **descartado** (os tokens contam). Um fluxo de chatbot ou automação que passa a

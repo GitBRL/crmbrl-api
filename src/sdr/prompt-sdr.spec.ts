@@ -97,6 +97,11 @@ describe('Prompt do SDR (R31)', () => {
     );
   });
 
+  it('R31.2 — conversa humanizada: as instruções proíbem menus e opções numeradas, mesmo que a base peça', () => {
+    expect(INSTRUCOES_DO_SDR).toContain('NUNCA use menus, opções numeradas');
+    expect(INSTRUCOES_DO_SDR).toContain('mesmo que a base de conhecimento');
+  });
+
   it('R31.2 — a base e a configuração vão no sistema (com cache) e a última mensagem é só a do lead', () => {
     const pedido = montarPedidoDoSdr(dados(), [
       { role: 'user', content: mensagemDoLead('Quero Enfermagem') },
