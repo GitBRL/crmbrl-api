@@ -2975,7 +2975,7 @@ cliente e a mesma chamada do assistente (R25). Nos testes e no ambiente dos agen
   - **Em lote** (`POST /sdr/prospeccoes`): nome (3 a 120), canal, objetivo, modo de abertura, template (oficial),
     público — `contatoIds` (1 a 2000, sem repetição) ou `segmento` (até 5000 contatos; acima, 422) —, `limitePorDia`
     (1 a 500, padrão 40), intervalo aleatório entre envios (`intervaloMinimoSegundos`/`intervaloMaximoSegundos`, de
-    30 a 3600, padrão 120 a 300), `horarioEnvio` no formato de `horario.ts` (padrão: segunda a sexta, das 9h às 18h,
+    30 a 3600, padrão 120 a 300), `horarioEnvio` no formato de `horario.ts` (padrão: qualquer horário, todos os dias, 00:00–24:00, desde 07/12/2026,
     em São Paulo; inválido, 400) e `inicioEm` opcional (até 90 dias: fica `AGENDADA`). Os itens são montados na
     criação (`@@unique([prospeccaoId, contatoId])`); sem nenhum elegível, 422 com os ignorados por motivo.
     **Prévia** (`POST /sdr/prospeccoes/previa`): total, elegíveis, ignorados por motivo, amostra de 5 (os elegíveis

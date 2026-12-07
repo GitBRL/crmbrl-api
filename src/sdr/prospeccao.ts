@@ -81,13 +81,13 @@ export const PROSPECCAO_PADRAO: ConfiguracaoDeProspeccao = {
   intervaloMinimoDias: 30,
 };
 
-/** Segunda a sexta, das 9h às 18h, em São Paulo. */
+/** Qualquer horário: todos os dias, 24 horas (decisão de 07/12/2026), em São Paulo. */
 export const HORARIO_PADRAO_DA_PROSPECCAO: HorarioDeAtendimento = {
   fusoHorario: FUSO_HORARIO_PADRAO,
   dias: Object.fromEntries(
-    ['1', '2', '3', '4', '5'].map((dia) => [
+    ['0', '1', '2', '3', '4', '5', '6'].map((dia) => [
       dia,
-      [{ inicio: '09:00', fim: '18:00' }],
+      [{ inicio: '00:00', fim: '24:00' }],
     ]),
   ),
 };
