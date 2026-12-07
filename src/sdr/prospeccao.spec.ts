@@ -44,6 +44,17 @@ const LIVRE: SituacaoDoContato = {
   prospectadoRecentemente: false,
 };
 
+/** Segunda a sexta, das 9h às 18h em São Paulo (o padrão antigo; ainda dá para escolher). */
+const COMERCIAL = {
+  fusoHorario: 'America/Sao_Paulo',
+  dias: Object.fromEntries(
+    ['1', '2', '3', '4', '5'].map((d) => [
+      d,
+      [{ inicio: '09:00', fim: '18:00' }],
+    ]),
+  ),
+};
+
 describe('Prospecção pela IA — funções puras (R31.27)', () => {
   describe('elegibilidade', () => {
     it('R31.27 — contato livre pode ser prospectado', () => {
@@ -238,13 +249,28 @@ describe('Prospecção pela IA — funções puras (R31.27)', () => {
       ).toBe(30_000);
     });
 
-    it('R31.27 — horário padrão: segunda a sexta, das 9h às 18h em São Paulo', () => {
+    it('R31.27 — horário padrão: qualquer horário, todos os dias (07/12/2026)', () => {
+      for (const agora of [
+        new Date('2026-12-01T22:00:00Z'), // terça, 19h
+        new Date('2026-12-06T06:30:00Z'), // domingo, 3h30
+      ]) {
+        expect(
+          quandoPodeEnviar({
+            agora,
+            horario: HORARIO_PADRAO_DA_PROSPECCAO,
+            limiteDoDiaAtingido: false,
+          })?.toISOString(),
+        ).toBe(agora.toISOString());
+      }
+    });
+
+    it('R31.27 — horário comercial (segunda a sexta, das 9h às 18h em São Paulo)', () => {
       // Terça, 01/12/2026, 10h em São Paulo (13h UTC): aberto.
       const terca10h = new Date('2026-12-01T13:00:00Z');
       expect(
         quandoPodeEnviar({
           agora: terca10h,
-          horario: HORARIO_PADRAO_DA_PROSPECCAO,
+          horario: COMERCIAL,
           limiteDoDiaAtingido: false,
         })?.toISOString(),
       ).toBe(terca10h.toISOString());
@@ -252,7 +278,7 @@ describe('Prospecção pela IA — funções puras (R31.27)', () => {
       expect(
         quandoPodeEnviar({
           agora: new Date('2026-12-01T22:00:00Z'),
-          horario: HORARIO_PADRAO_DA_PROSPECCAO,
+          horario: COMERCIAL,
           limiteDoDiaAtingido: false,
         })?.toISOString(),
       ).toBe('2026-12-02T12:00:00.000Z');
@@ -260,7 +286,7 @@ describe('Prospecção pela IA — funções puras (R31.27)', () => {
       expect(
         quandoPodeEnviar({
           agora: new Date('2026-12-05T15:00:00Z'),
-          horario: HORARIO_PADRAO_DA_PROSPECCAO,
+          horario: COMERCIAL,
           limiteDoDiaAtingido: false,
         })?.toISOString(),
       ).toBe('2026-12-07T12:00:00.000Z');
@@ -270,7 +296,7 @@ describe('Prospecção pela IA — funções puras (R31.27)', () => {
       expect(
         quandoPodeEnviar({
           agora: new Date('2026-12-01T13:00:00Z'),
-          horario: HORARIO_PADRAO_DA_PROSPECCAO,
+          horario: COMERCIAL,
           limiteDoDiaAtingido: true,
         })?.toISOString(),
       ).toBe('2026-12-02T12:00:00.000Z');
@@ -278,17 +304,17 @@ describe('Prospecção pela IA — funções puras (R31.27)', () => {
       expect(
         quandoPodeEnviar({
           agora: new Date('2026-12-04T13:00:00Z'),
-          horario: HORARIO_PADRAO_DA_PROSPECCAO,
+          horario: COMERCIAL,
           limiteDoDiaAtingido: true,
         })?.toISOString(),
       ).toBe('2026-12-07T12:00:00.000Z');
     });
 
     it('R31.27 — o prazo da abertura no gateway: o fim da janela de hoje, nunca depois da meia-noite', () => {
-      // Terça 10h (SP): a janela padrão fecha às 18h (21h UTC).
+      // Terça 10h (SP): a janela comercial fecha às 18h (21h UTC).
       expect(
         prazoDaAbertura(
-          HORARIO_PADRAO_DA_PROSPECCAO,
+          COMERCIAL,
           new Date('2026-12-01T13:00:00Z'),
         ).toISOString(),
       ).toBe('2026-12-01T21:00:00.000Z');
