@@ -2936,7 +2936,7 @@ cliente e a mesma chamada do assistente (R25). Nos testes e no ambiente dos agen
     funis que ele vê (R5.9). A **elegibilidade lê negócios e conversas de todas as áreas** (contexto de sistema do
     banco, R35.2): o líder do Marketing não prospecta um cliente do Comercial mesmo sem ver o funil dele. Os
     limites gerais ficam na configuração do SDR (só o Admin): `prospeccao: { limiteDiarioPorCanal (1 a 1000,
-    padrão 60), intervaloMinimoDias (1 a 365, padrão 30) }` em `PUT /sdr/configuracao` (422 com
+    padrão 60), intervaloMinimoDias (0 a 365, padrão 30; 0 = sem intervalo, o contato pode ser prospectado mais de uma vez no dia) }` em `PUT /sdr/configuracao` (422 com
     `detalhes.campos`, como o follow-up; auditada antes/depois).
   - **Canais.** Só `WHATSAPP` (número `CONECTADO` e não pausado) e `WHATSAPP_OFICIAL` (sem erro registrado), com o
     **SDR em `AUTOMATICO`** no canal e a chave da IA configurada. Fora disso, **422** com o motivo

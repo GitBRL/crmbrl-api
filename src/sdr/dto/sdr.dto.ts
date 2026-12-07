@@ -231,9 +231,10 @@ export class ProspeccaoSdrDto {
   limiteDiarioPorCanal?: number;
 
   @ApiPropertyOptional({
-    minimum: 1,
+    minimum: 0,
     maximum: 365,
-    description: 'Dias mínimos entre duas prospecções do mesmo contato.',
+    description:
+      'Dias mínimos entre duas prospecções do mesmo contato (0 = pode prospectar de novo no mesmo dia).',
   })
   intervaloMinimoDias?: number;
 }
@@ -347,7 +348,7 @@ export class AtualizarConfiguracaoSdrDto {
   @ApiPropertyOptional({
     type: ProspeccaoSdrDto,
     description:
-      'Prospecção pela IA (R31.27): `limiteDiarioPorCanal` (1 a 1000, padrão 60) e `intervaloMinimoDias` (1 a 365, padrão 30). Cada campo enviado substitui o atual; validação no serviço (422 com os campos).',
+      'Prospecção pela IA (R31.27): `limiteDiarioPorCanal` (1 a 1000, padrão 60) e `intervaloMinimoDias` (0 a 365, padrão 30; 0 = sem intervalo). Cada campo enviado substitui o atual; validação no serviço (422 com os campos).',
   })
   @IsOptional()
   @IsObject({ message: 'deve ser um objeto' })

@@ -44,7 +44,7 @@ export const LIMITES_DA_PROSPECCAO = {
   limitePorDia: { min: 1, max: 500 },
   intervaloSegundos: { min: 30, max: 3600 },
   limiteDiarioPorCanal: { min: 1, max: 1000 },
-  intervaloMinimoDias: { min: 1, max: 365 },
+  intervaloMinimoDias: { min: 0, max: 365 },
   /** Começar no máximo daqui a tantos dias. */
   inicioEmDias: 90,
 } as const;

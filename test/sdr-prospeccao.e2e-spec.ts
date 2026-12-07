@@ -427,6 +427,12 @@ describe('SDR com IA — prospecção pela IA (e2e)', () => {
       limiteDiarioPorCanal: 60,
       intervaloMinimoDias: 10,
     });
+    // 0 dias: o mesmo contato pode ser prospectado mais de uma vez no dia.
+    const semIntervalo = await admin
+      .put(`${API}/configuracao`)
+      .send({ prospeccao: { intervaloMinimoDias: 0 } })
+      .expect(200);
+    expect(semIntervalo.body.prospeccao.intervaloMinimoDias).toBe(0);
     const lider = await entrarComo(t, c.comercial.lider);
     await lider
       .put(`${API}/configuracao`)
