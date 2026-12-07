@@ -209,6 +209,15 @@ describe('Prospecção pela IA — funções puras (R31.27)', () => {
         'prospeccao.limiteDiarioPorCanal',
         'prospeccao.intervaloMinimoDias',
       ]);
+      // 0 dias = sem intervalo: o contato pode ser prospectado mais de uma vez no dia.
+      expect(
+        validarConfiguracaoDeProspeccao(
+          { intervaloMinimoDias: 0 },
+          PROSPECCAO_PADRAO,
+        ),
+      ).toEqual({
+        prospeccao: { limiteDiarioPorCanal: 60, intervaloMinimoDias: 0 },
+      });
       expect(
         validarConfiguracaoDeProspeccao('x', PROSPECCAO_PADRAO).erros,
       ).toHaveLength(1);
