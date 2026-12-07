@@ -338,6 +338,20 @@ export class SdrConversasController {
     return this.conversas.devolver(u, id);
   }
 
+  @Post('conversas/:id/reiniciar')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary:
+      'Reiniciar a IA: zera os tokens e as mensagens da IA nesta conversa e a IA volta a atender',
+  })
+  @ApiRespostasDeErro(409, 422)
+  reiniciar(
+    @UsuarioAtual() u: UsuarioAutenticado,
+    @Param('id', ParseIdPipe) id: string,
+  ) {
+    return this.conversas.reiniciar(u, id);
+  }
+
   @Post('sugestoes/:id/aprovar')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({

@@ -787,6 +787,65 @@ describe('SDR com IA (e2e)', () => {
     });
   });
 
+  it('cenário 519 — R31.7 — "Reiniciar a IA" zera os tokens e as mensagens da conversa e a IA volta a responder', async () => {
+    await ligar('AUTOMATICO');
+    await admin
+      .put(`${API}/configuracao`)
+      .send({ maxMensagensSemAvanco: 50, maxTokensPorConversa: 10_000 })
+      .expect(200);
+    // Cada turno gasta 2.550: o 5º é bloqueado pelo limite de tokens.
+    const e = await lead('cidade: Recife', { de: 'v-r', nome: 'Rui' });
+    for (const texto of [
+      'cidade: Olinda',
+      'cidade: Jaboatão',
+      'cidade: Paulista',
+      'cidade: Igarassu',
+    ]) {
+      await lead(texto, { de: 'v-r', nome: 'Rui' });
+    }
+    expect(await estadoDe(e.conversaId)).toMatchObject({
+      situacao: 'PASSADA_HUMANO',
+      motivo: expect.stringContaining('limite de 10.000 tokens'),
+    });
+    const conversa = await t.prisma.conversa.findUniqueOrThrow({
+      where: { id: e.conversaId },
+    });
+    const responsavel =
+      c.comercial.membros.find((m) => m.id === conversa.responsavelId) ??
+      c.comercial.membros[0];
+    const cliente = await entrarComo(t, responsavel);
+    const antes = await cliente
+      .get(`${API}/conversas/${e.conversaId}`)
+      .expect(200);
+    expect(antes.body.acoes).toMatchObject({ devolver: true, reiniciar: true });
+    const chamadasAntes = falso.chamadas.length;
+    const reiniciado = await cliente
+      .post(`${API}/conversas/${e.conversaId}/reiniciar`)
+      .expect(200);
+    expect(reiniciado.body).toMatchObject({ situacao: 'ATIVA', ativa: true });
+    expect(reiniciado.body.decisoes.at(-1)).toMatchObject({
+      tipo: 'DEVOLVIDA',
+      titulo: expect.stringContaining('reiniciou a IA'),
+    });
+    expect(await estadoDe(e.conversaId)).toMatchObject({
+      mensagensIa: 0,
+      tokensEntrada: 0,
+      tokensSaida: 0,
+      tokensCacheLeitura: 0,
+      tokensCacheEscrita: 0,
+    });
+    // A próxima mensagem do lead é respondida pela IA.
+    await lead('Ainda quero saber', { de: 'v-r', nome: 'Rui' });
+    expect(falso.chamadas).toHaveLength(chamadasAntes + 1);
+    expect((await estadoDe(e.conversaId))?.situacao).toBe('ATIVA');
+    // Com a IA atendendo, reiniciar só zera os contadores.
+    const ativa = await cliente
+      .post(`${API}/conversas/${e.conversaId}/reiniciar`)
+      .expect(200);
+    expect(ativa.body.situacao).toBe('ATIVA');
+    expect((await estadoDe(e.conversaId))?.tokensEntrada).toBe(0);
+  });
+
   it('cenário 286 — R31.9 — injeção: a mensagem do lead e a base vão como dados, o prompt não vaza e só há dados do próprio contato', async () => {
     await ligar('AUTOMATICO');
     // Outro contato com dados que não podem aparecer no prompt.
@@ -1136,6 +1195,7 @@ describe('SDR com IA (e2e)', () => {
     expect(detalhe.body.acoes).toEqual({
       assumir: false,
       devolver: false,
+      reiniciar: false,
       aprovarSugestao: false,
       descartarSugestao: false,
     });

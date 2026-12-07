@@ -23,6 +23,9 @@ import {
 } from './eventos-oficial';
 import { type SegredosOficiais } from './formato-meta';
 import { GraphWhatsappOficial } from './graph-whatsapp-oficial';
+import { outraFormaDoCelularBr } from '../../comum/dominio/telefone';
+
+export { outraFormaDoCelularBr };
 
 /** Fila (pg-boss) das mudanças do webhook do WhatsApp oficial, processadas fora da requisição. */
 export const FILA_WEBHOOK_WHATSAPP_OFICIAL = 'whatsapp-oficial.webhook';
@@ -79,16 +82,6 @@ const EXTENSAO_POR_MIME: Readonly<Record<string, string>> = {
   'video/3gpp': '3gp',
   'application/pdf': 'pdf',
 };
-
-/** `5511988887777` <-> `551188887777`: a outra forma de um celular brasileiro (com ou sem o nono dígito). */
-export function outraFormaDoCelularBr(telefone: string): string | null {
-  const comNove = /^55(\d{2})9(\d{8})$/.exec(telefone);
-  if (comNove) {
-    return `55${comNove[1]}${comNove[2]}`;
-  }
-  const semNove = /^55(\d{2})([6-9]\d{7})$/.exec(telefone);
-  return semNove ? `55${semNove[1]}9${semNove[2]}` : null;
-}
 
 /**
  * Processa o que o webhook do WhatsApp oficial entregou (R28). O roteamento é

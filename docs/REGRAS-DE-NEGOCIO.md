@@ -2722,7 +2722,9 @@ cliente e a mesma chamada do assistente (R25). Nos testes e no ambiente dos agen
   conversa à equipe a põe em `PASSADA_HUMANO`. No modo sugestão, escrever só torna a sugestão obsoleta.
   **"Devolver para a IA"** (de `HUMANO`, `PASSADA_HUMANO` ou `DESQUALIFICADA`; exige canal ligado e chave) põe a
   conversa de volta em `ATIVA` (origem `devolvida`) e, no automático, a devolve à fila sem responsável; a IA
-  responde as mensagens do lead ainda sem resposta.
+  responde as mensagens do lead ainda sem resposta. **"Reiniciar a IA"** (as mesmas exigências; vale também em
+  `ATIVA`) faz o mesmo e ainda **zera os contadores da conversa** (tokens e mensagens da IA), para a conversa que
+  parou no limite por conversa da R31.8. O orçamento do mês não muda (ele soma as decisões).
 - **R31.8** **Custo.** Cada turno grava, no **registro de decisões**, os tokens de entrada, saída e cache,
   o modelo e a versão da base; o estado da conversa soma os tokens. Limites (configuráveis): tokens por conversa
   (padrão 200 000), mensagens da IA por conversa (padrão 30) e **orçamento mensal de tokens** (padrão 5 000 000,
